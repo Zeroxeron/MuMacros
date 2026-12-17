@@ -1,0 +1,142 @@
+[CmdletBinding()]
+param(
+    [switch]$SkipTests,
+    [switch]$SkipInstaller
+)
+
+$ErrorActionPreference = 'Stop'
+$ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+Push-Location $ProjectRoot
+try {
+    Write-Host 'Installing project dependencies...'
+    python -m pip install --upgrade pip
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to upgrade pip.' }
+    python -m pip install -r requirements.txt
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to install application dependencies.' }
+    python -m pip install -r build/requirements-build.txt
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to install build dependencies.' }
+
+    if (-not $SkipTests) {
+        Write-Host 'Running regression tests...'
+        python -m pytest -q
+        if ($LASTEXITCODE -ne 0) { throw 'Regression tests failed.' }
+    }
+
+    $Version = python -c "import sys; sys.path.insert(0, 'src'); from mumacros.version import CURRENT_VERSION; print(CURRENT_VERSION)"
+    if ($LASTEXITCODE -ne 0 -or -not $Version) { throw 'Unable to read application version.' }
+
+    $DistRoot = Join-Path $ProjectRoot 'build/dist'
+    $ArtifactRoot = Join-Path $ProjectRoot 'build/artifacts'
+    if (Test-Path $DistRoot) { Remove-Item $DistRoot -Recurse -Force }
+    if (Test-Path $ArtifactRoot) { Remove-Item $ArtifactRoot -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $DistRoot, $ArtifactRoot | Out-Null
+
+    Write-Host "Compiling MuMacros v$Version with Nuitka..."
+    $env:PYTHONPATH = "$ProjectRoot\src;$ProjectRoot;$env:PYTHONPATH"
+    $NuitkaArgs = @(
+        '-m', 'nuitka',
+        '--standalone',
+        '--enable-plugin=pyside6',
+        '--windows-console-mode=disable',
+        '--output-dir=build/dist',
+        '--output-filename=MuMacros.exe',
+        '--include-package=mumacros',
+        '--include-module=ui.ui_main',
+        '--include-module=ui.ui_settings',
+        '--include-module=ui.ui_target',
+        '--include-module=resources_rc',
+        '--include-package=pynput',
+        '--include-package=pydirectinput',
+        '--include-package=pygame',
+        '--include-package=cv2',
+        '--include-package=numpy',
+        '--include-module=win32api',
+        '--include-module=win32con',
+        '--include-module=win32gui',
+        '--include-module=win32process',
+        '--include-package-data=cv2',
+        '--include-package-data=pygame',
+        '--include-data-files=update_config.json=update_config.json',
+        'main.py'
+    )
+    & python @NuitkaArgs
+    if ($LASTEXITCODE -ne 0) { throw 'Nuitka compilation failed.' }
+
+    $DistDir = Join-Path $DistRoot 'main.dist'
+    $Executable = Join-Path $DistDir 'MuMacros.exe'
+    if (-not (Test-Path $Executable)) {
+        # Be tolerant of Nuitka output-directory naming differences while
+        # still requiring exactly one generated MuMacros.exe.
+        $exeMatches = @(Get-ChildItem -Path $DistRoot -Filter 'MuMacros.exe' -Recurse -File)
+        if ($exeMatches.Count -ne 1) {
+            throw 'Could not locate a unique MuMacros.exe in Nuitka output.'
+        }
+        $Executable = $exeMatches[0].FullName
+        $DistDir = $exeMatches[0].Directory.FullName
+    }
+
+    # Normalize Nuitka's distribution directory name for the Inno Setup file.
+    $ExpectedDistDir = Join-Path $DistRoot 'main.dist'
+    if ($DistDir -ne $ExpectedDistDir) {
+        if (Test-Path $ExpectedDistDir) {
+            Remove-Item $ExpectedDistDir -Recurse -Force
+        }
+        Move-Item -Path $DistDir -Destination $ExpectedDistDir
+        $DistDir = $ExpectedDistDir
+        $Executable = Join-Path $DistDir 'MuMacros.exe'
+    }
+
+    # Optional Authenticode signing. The certificate must already be installed
+    # in CurrentUser\My; the thumbprint is supplied through the environment.
+    if ($env:MUMACROS_SIGN_CERT_THUMBPRINT) {
+        & (Join-Path $ProjectRoot 'build/sign.ps1') -FilePath $Executable
+        if ($LASTEXITCODE -ne 0) { throw 'Signing MuMacros.exe failed.' }
+    }
+
+    # Keep mutable user data out of the installation payload. The installer
+    # creates these directories in the user's install location.
+    Copy-Item (Join-Path $ProjectRoot 'update_config.json') $DistDir -Force
+
+    $PortableZip = Join-Path $ArtifactRoot "MuMacros-v$Version-portable.zip"
+    Compress-Archive -Path (Join-Path $DistDir '*') -DestinationPath $PortableZip -CompressionLevel Optimal
+
+    if (-not $SkipInstaller) {
+        $IsccCommand = Get-Command 'ISCC.exe' -ErrorAction SilentlyContinue
+        $IsccPath = if ($IsccCommand) { $IsccCommand.Path } else { $null }
+        if (-not $IsccPath) {
+            $Candidates = @(
+                "$env:ProgramFiles(x86)\Inno Setup 6\ISCC.exe",
+                "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+            )
+            $IsccPath = $Candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+        }
+        if (-not $IsccPath) {
+            throw 'Inno Setup 6 was not found. Install it or run with -SkipInstaller.'
+        }
+        Write-Host 'Building the Windows installer with Inno Setup...'
+        & $IsccPath "build/installer.iss" "/DAppVersion=$Version"
+        if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed.' }
+
+        $Installer = Join-Path $ArtifactRoot 'MuMacros-Setup.exe'
+        if ($env:MUMACROS_SIGN_CERT_THUMBPRINT -and (Test-Path $Installer)) {
+            & (Join-Path $ProjectRoot 'build/sign.ps1') -FilePath $Installer
+            if ($LASTEXITCODE -ne 0) { throw 'Signing MuMacros-Setup.exe failed.' }
+        }
+    }
+
+    # SHA-256 manifest is uploaded with each GitHub Release. The app updater
+    # uses it when the GitHub API does not expose a digest for an asset.
+    $Files = Get-ChildItem -Path $ArtifactRoot -File | Where-Object { $_.Extension -in '.exe', '.zip' }
+    $Manifest = Join-Path $ArtifactRoot 'SHA256SUMS.txt'
+    $Lines = foreach ($File in $Files) {
+        $Hash = (Get-FileHash -Algorithm SHA256 -Path $File.FullName).Hash.ToLowerInvariant()
+        "$Hash  $($File.Name)"
+    }
+    Set-Content -Path $Manifest -Value $Lines -Encoding ascii
+
+    Write-Host "Build completed. Artifacts: $ArtifactRoot"
+    Get-ChildItem $ArtifactRoot | Format-Table Name, Length
+}
+finally {
+    Pop-Location
+}

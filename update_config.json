@@ -1,0 +1,6 @@
+{
+  "github_repository": "Zeroxeron/MuMacros",
+  "include_prereleases": true,
+  "installer_asset": "MuMacros-Setup.exe",
+  "request_timeout": 10
+}

@@ -1,0 +1,16 @@
+{
+  "app_version": "0.5b",
+  "current_macro": "new_macro",
+  "loop_count": 1,
+  "infinite": false,
+  "window_target": null,
+  "screen_mode": true,
+  "key_capture": "Key.f1",
+  "key_macro": "Key.f2",
+  "capture_mouse": true,
+  "capture_keyboard": true,
+  "macro_saving_mode": "mmz",
+  "input_sampling": "lossless",
+  "update_live": true,
+  "input_sender": "pydirectinput"
+}

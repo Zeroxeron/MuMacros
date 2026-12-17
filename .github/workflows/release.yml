@@ -1,0 +1,51 @@
+name: Windows release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Inno Setup 6
+        shell: pwsh
+        run: choco install innosetup --yes --no-progress
+
+      - name: Verify release tag matches project version
+        shell: pwsh
+        run: |
+          $Version = python -c "import sys; sys.path.insert(0, 'src'); from mumacros.version import CURRENT_VERSION; print(CURRENT_VERSION)"
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to read project version.' }
+          $ExpectedTag = "v$Version"
+          if ($env:GITHUB_REF_NAME -ne $ExpectedTag) {
+            throw "Release tag '$env:GITHUB_REF_NAME' does not match '$ExpectedTag'. Update version metadata before tagging."
+          }
+
+      - name: Build, test, compile, and package
+        shell: pwsh
+        run: .\build\build_windows.ps1
+
+      - name: Publish GitHub Release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          name: MuMacros ${{ github.ref_name }}
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, 'a') || contains(github.ref_name, 'b') || contains(github.ref_name, 'rc') }}
+          files: |
+            build/artifacts/MuMacros-Setup.exe
+            build/artifacts/*-portable.zip
+            build/artifacts/SHA256SUMS.txt

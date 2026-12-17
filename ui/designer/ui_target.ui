@@ -1,0 +1,297 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>Dialog</class>
+ <widget class="QDialog" name="Dialog">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>660</width>
+    <height>514</height>
+   </rect>
+  </property>
+  <property name="maximumSize">
+   <size>
+    <width>660</width>
+    <height>514</height>
+   </size>
+  </property>
+  <property name="windowTitle">
+   <string>Target Selection</string>
+  </property>
+  <property name="styleSheet">
+   <string notr="true">background-color: qlineargradient(spread:pad, x1:1, y1:1, x2:0, y2:0, stop:0
+rgba(12,0,0, 255), stop:0.427447 rgba(16, 8, 8, 255), stop:1 rgba(4, 4, 4, 255));
+font-family: Deledda Open;</string>
+  </property>
+  <layout class="QVBoxLayout" name="verticalLayout_2">
+   <item>
+    <layout class="QVBoxLayout" name="verticalLayout">
+     <item>
+      <layout class="QHBoxLayout" name="horizontalLayout">
+       <property name="sizeConstraint">
+        <enum>QLayout::SizeConstraint::SetDefaultConstraint</enum>
+       </property>
+       <item>
+        <spacer name="horizontalSpacer">
+         <property name="orientation">
+          <enum>Qt::Orientation::Horizontal</enum>
+         </property>
+         <property name="sizeType">
+          <enum>QSizePolicy::Policy::Expanding</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>40</width>
+           <height>20</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+       <item>
+        <widget class="QLabel" name="label_target_title">
+         <property name="sizePolicy">
+          <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+           <horstretch>0</horstretch>
+           <verstretch>0</verstretch>
+          </sizepolicy>
+         </property>
+         <property name="font">
+          <font>
+           <family>Deledda Open</family>
+           <pointsize>20</pointsize>
+          </font>
+         </property>
+         <property name="styleSheet">
+          <string notr="true">color: rgba(255, 255, 255,255);</string>
+         </property>
+         <property name="text">
+          <string>Select Target:</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <spacer name="horizontalSpacer_2">
+         <property name="orientation">
+          <enum>Qt::Orientation::Horizontal</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>40</width>
+           <height>20</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+      </layout>
+     </item>
+     <item>
+      <widget class="QComboBox" name="box_target_processes">
+       <property name="sizePolicy">
+        <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+         <horstretch>0</horstretch>
+         <verstretch>0</verstretch>
+        </sizepolicy>
+       </property>
+       <property name="maximumSize">
+        <size>
+         <width>640</width>
+         <height>16777215</height>
+        </size>
+       </property>
+       <property name="font">
+        <font>
+         <family>Deledda Open</family>
+         <pointsize>14</pointsize>
+        </font>
+       </property>
+       <property name="styleSheet">
+        <string notr="true">QComboBox {
+background-color: rgba(255, 255, 255,90);
+border-radius: 8px;
+border: 2px solid rgba(232, 234, 237, 255);
+color: rgba(232, 234, 237, 255);
+}
+
+QComboBox:hover {
+background-color: rgba(255, 255, 212,100);
+}
+
+QComboBox:pressed {
+background-color: rgba(255, 255, 255,140);
+}
+
+/* Input Text */
+QComboBox:editable {
+color: rgba(232, 234, 237, 255);
+background-color: rgba(255, 255, 255,90);
+border-radius: 8px;
+}
+
+/* Items List */
+QListView{
+color: rgba(232, 234, 237, 255);
+border-radius: 8px;
+border: 2px solid rgba(111, 111, 111, 255);
+background-color: rgba(255, 255, 255,90);
+}
+
+/* Arrow Zone */
+QComboBox::drop-down{
+background-color:   rgba(255, 255, 255,100);
+border-radius: 8px;
+}
+
+QListView::item:hover{
+background-color:   rgba(255, 255, 212,100);
+border-radius: 8px;
+}</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QLineEdit" name="le_target_name">
+       <property name="maximumSize">
+        <size>
+         <width>640</width>
+         <height>16777215</height>
+        </size>
+       </property>
+       <property name="font">
+        <font>
+         <family>Deledda Open</family>
+         <pointsize>14</pointsize>
+        </font>
+       </property>
+       <property name="styleSheet">
+        <string notr="true">QLineEdit {
+background-color: rgba(255, 255, 255,90);
+border-radius: 8px;
+border: 2px solid rgba(232, 234, 237, 255);
+color: rgba(232, 234, 237, 255);
+}
+
+QLineEdit:hover {
+background-color: rgba(255, 255, 212,100);
+}
+
+QLineEdit:pressed {
+background-color: rgba(255, 255, 255,140);
+}
+
+/* Input Text */
+QLineEdit:editable {
+color: rgba(232, 234, 237, 255);
+background-color: rgba(255, 255, 255,90);
+border-radius: 8px;
+}</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QLineEdit" name="le_target_hwnd">
+       <property name="maximumSize">
+        <size>
+         <width>640</width>
+         <height>16777215</height>
+        </size>
+       </property>
+       <property name="font">
+        <font>
+         <family>Deledda Open</family>
+         <pointsize>14</pointsize>
+        </font>
+       </property>
+       <property name="styleSheet">
+        <string notr="true">QLineEdit {
+background-color: rgba(255, 255, 255,90);
+border-radius: 8px;
+border: 2px solid rgba(232, 234, 237, 255);
+color: rgba(232, 234, 237, 255);
+}
+
+QLineEdit:hover {
+background-color: rgba(255, 255, 212,100);
+}
+
+QLineEdit:pressed {
+background-color: rgba(255, 255, 255,140);
+}
+
+/* Input Text */
+QLineEdit:editable {
+color: rgba(232, 234, 237, 255);
+background-color: rgba(255, 255, 255,90);
+border-radius: 8px;
+}</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QLabel" name="label_target_preview">
+       <property name="sizePolicy">
+        <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+         <horstretch>0</horstretch>
+         <verstretch>0</verstretch>
+        </sizepolicy>
+       </property>
+       <property name="minimumSize">
+        <size>
+         <width>640</width>
+         <height>360</height>
+        </size>
+       </property>
+       <property name="maximumSize">
+        <size>
+         <width>640</width>
+         <height>360</height>
+        </size>
+       </property>
+       <property name="font">
+        <font>
+         <family>Deledda Open</family>
+         <pointsize>15</pointsize>
+         <italic>false</italic>
+        </font>
+       </property>
+       <property name="layoutDirection">
+        <enum>Qt::LayoutDirection::LeftToRight</enum>
+       </property>
+       <property name="styleSheet">
+        <string notr="true">color: rgba(255, 255, 255,255);
+
+border-radius: 8px;
+border: 2px solid rgba(232, 234, 237, 255);
+
+background-color: qlineargradient(spread:pad, x1:0, y1:0, x2:1, y2:1, stop:0 rgba(183, 120, 120, 155), stop:1 rgba(92, 92, 92, 155));</string>
+       </property>
+       <property name="text">
+        <string>No Preview</string>
+       </property>
+       <property name="alignment">
+        <set>Qt::AlignmentFlag::AlignCenter</set>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <spacer name="verticalSpacer">
+       <property name="orientation">
+        <enum>Qt::Orientation::Vertical</enum>
+       </property>
+       <property name="sizeHint" stdset="0">
+        <size>
+         <width>20</width>
+         <height>40</height>
+        </size>
+       </property>
+      </spacer>
+     </item>
+    </layout>
+   </item>
+  </layout>
+ </widget>
+ <resources>
+  <include location="../resources.qrc"/>
+ </resources>
+ <connections/>
+</ui>

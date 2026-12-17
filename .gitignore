@@ -1,0 +1,17 @@
+__pycache__/
+_misc/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+macros/*
+mumacros.log
+*.tmp
+
+# Local Windows build outputs
+build/dist/
+build/artifacts/
+build/*.dist/
+build/*.build/
