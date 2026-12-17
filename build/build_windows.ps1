@@ -57,6 +57,8 @@ try {
         '--include-module=win32process',
         '--include-package-data=cv2',
         '--include-package-data=pygame',
+        '--nofollow-import-to=pytest',
+        '--nofollow-import-to=unittest',
         '--include-data-files=update_config.json=update_config.json',
         'main.py'
     )
