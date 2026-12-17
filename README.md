@@ -8,6 +8,14 @@
 
 MuMacros lets you automate repetitive desktop tasks. Record an action sequence, adjust it in the action list, save it as a macro, and replay it whenever you need it. You can also add actions such as opening files, finding an image on screen, playing a sound, or running another macro.
 
+> [!CAUTION]
+> Many games prohibit usage of automation tools.
+> Use on your own responsibility.
+
+> [!WARNING]
+> MuMacro is capable of chain-running multiple macros, scripts and even launching executables.
+> Don't run any from untrusted sources and always inspect the action list if unsure.
+
 ## Download
 
 MuMacros is designed for **64-bit Windows 10 and Windows 11**.
@@ -76,9 +84,9 @@ Use **Settings → Check for updates** to check the configured GitHub Releases f
 
 ## Troubleshooting
 
-**The target application does not respond to playback.** Make sure the intended window is selected and in the foreground. Try the other Input sender in Settings. Windows may block input sent from an application running with lower privileges than the target, so MuMacros and the target application may need to run at the same privilege level. Some protected applications and games may reject simulated input.
+**The target application does not respond to playback.** Make sure the intended window is selected and in the foreground. Try the other Input sender in Settings. Windows may block input sent from an application running with lower privileges than the target, so MuMacros and the target application may need to run at the same privilege level. Many protected applications and games may reject simulated input.
 
-**An image-template action does not click.** Confirm that the correct screen or window is selected and that the template image matches what is currently displayed. Try a more distinctive crop, a longer timeout, or a lower similarity threshold. A search that finds no match before its timeout is not an error; it does nothing and continues the macro.
+**An image-template action does not click.** Confirm that the correct screen or window is selected and that the template image matches what is currently displayed. Try a more distinctive crop, a longer timeout, or a **lower similarity threshold**. A search that finds no match before its timeout is not an error; it does nothing and continues the macro.
 
 **A notification does not appear.** Check Windows notification settings and Do Not Disturb/Focus settings. Windows may suppress notification banners even when the action runs.
 
@@ -86,6 +94,6 @@ Use **Settings → Check for updates** to check the configured GitHub Releases f
 
 ## Safety
 
-Macros can send keyboard and mouse input, launch files, close windows, and run Python scripts. Review a macro before playing it, and only use scripts and macro files from sources you trust. Be careful when recording or playing macros in applications containing unsaved work.
+Macros can send keyboard and mouse input, launch files, close windows, and run Python scripts. Review a macro before playing it, and only use scripts and macro files from sources you trust. Be careful when recording or playing macros in applications containing unsaved work. 
 
-For help and updates, visit the [MuMacros project on GitHub](https://github.com/Zeroxeron/MuMacros).
+**Since it's considered as automation tool - most games won't be happy with it and may ban you!**
