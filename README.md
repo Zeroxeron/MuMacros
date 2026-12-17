@@ -85,6 +85,8 @@ Use **Settings → Check for updates** to check the configured GitHub Releases f
 
 ## Troubleshooting
 
+If the portable app or installer does not open, check `mumacros.log` beside `MuMacros.exe`. The Windows build now runs a startup smoke test before publishing release files.
+
 **The target application does not respond to playback.** Make sure the intended window is selected and in the foreground. Try the other Input sender in Settings. Windows may block input sent from an application running with lower privileges than the target, so MuMacros and the target application may need to run at the same privilege level. Many protected applications and games may reject simulated input.
 
 **An image-template action does not click.** Confirm that the correct screen or window is selected and that the template image matches what is currently displayed. Try a more distinctive crop, a longer timeout, or a **lower similarity threshold**. A search that finds no match before its timeout is not an error; it does nothing and continues the macro.

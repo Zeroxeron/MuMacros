@@ -6,7 +6,7 @@ from mumacros.config import DEFAULT_SETTINGS, SettingsStore
 
 
 def test_defaults_are_v060_lossless_mmz_and_direct_sender():
-    assert DEFAULT_SETTINGS["app_version"] == "0.6.0"
+    assert DEFAULT_SETTINGS["app_version"] == "0.6.1"
     assert DEFAULT_SETTINGS["macro_saving_mode"] == "mmz"
     assert DEFAULT_SETTINGS["input_sampling"] == "lossless"
     assert DEFAULT_SETTINGS["update_live"] is True
@@ -39,7 +39,7 @@ def test_settings_save_and_load(tmp_path):
     assert loaded["input_sampling"] == "balanced"
     assert loaded["update_live"] is False
     assert loaded["input_sender"] == "simple"
-    assert loaded["app_version"] == "0.6.0"
+    assert loaded["app_version"] == "0.6.1"
 
 
 def test_legacy_repr_quotes_are_removed_from_key_settings(tmp_path):

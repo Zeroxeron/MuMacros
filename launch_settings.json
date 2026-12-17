@@ -1,8 +1,8 @@
 {
-  "app_version": "0.6.0",
+  "app_version": "0.6.1",
   "current_macro": "new_macro",
   "loop_count": 1,
-  "infinite": true,
+  "infinite": false,
   "window_target": null,
   "screen_mode": true,
   "key_capture": "Key.f1",

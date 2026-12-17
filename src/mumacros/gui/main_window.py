@@ -47,9 +47,10 @@ class AppSignals(QObject):
 
 
 class MuMacrosWindow(ActionEditorMixin, QtWidgets.QMainWindow):
-    def __init__(self, project_root: Path):
+    def __init__(self, project_root: Path, *, enable_global_hooks: bool = True):
         super().__init__()
         self.project_root = project_root
+        self._enable_global_hooks = bool(enable_global_hooks)
         self.settings_store = SettingsStore(project_root / "launch_settings.json")
         self.settings = self.settings_store.load()
         self.repository = MacroRepository(project_root / "macros")
@@ -79,6 +80,12 @@ class MuMacrosWindow(ActionEditorMixin, QtWidgets.QMainWindow):
         self.ui.setupUi(self)
         apply_combo_popup_theme(self)
         self.setWindowTitle(f"MuMacros v{CURRENT_VERSION}")
+        app_icon_path = self.project_root / "icon.ico"
+        app_icon = QtGui.QIcon(str(app_icon_path)) if app_icon_path.is_file() else QtGui.QIcon()
+        if not app_icon.isNull():
+            self.setWindowIcon(app_icon)
+        else:
+            self.setWindowIcon(QtGui.QIcon(":/icons/icons/logo.png"))
         self.signals = AppSignals()
         self.signals.record_requested.connect(self._request_recording)
         self.signals.playback_requested.connect(self._request_playback)
@@ -119,7 +126,8 @@ class MuMacrosWindow(ActionEditorMixin, QtWidgets.QMainWindow):
         self._connect_ui()
         self._load_settings_into_ui()
         self._load_current_macro()
-        self._start_input_listeners()
+        if self._enable_global_hooks:
+            self._start_input_listeners()
 
     # ------------------------------------------------------------------ UI
     def _connect_ui(self) -> None:
@@ -586,7 +594,7 @@ class MuMacrosWindow(ActionEditorMixin, QtWidgets.QMainWindow):
         return guarded
 
     def _ensure_input_listeners(self) -> None:
-        if self._closing:
+        if self._closing or not self._enable_global_hooks:
             return
         dead = [
             name for name in ("keyboard", "mouse")
@@ -671,14 +679,16 @@ class MuMacrosWindow(ActionEditorMixin, QtWidgets.QMainWindow):
                         self.recorder.record_key_up_with_action(key_name)
                     )
 
-    def _on_mouse_move(self, x: int, y: int) -> None:
+    def _on_mouse_move(self, x: int, y: int, _injected: bool = False) -> None:
         with self._state_lock:
             if self.state == "recording" and self.settings["capture_mouse"]:
                 self._queue_live_action(self.recorder.record_with_action(
                     "mouse_move", {"x": int(x), "y": int(y)}
                 ))
 
-    def _on_mouse_click(self, x: int, y: int, button: Any, pressed: bool) -> None:
+    def _on_mouse_click(
+        self, x: int, y: int, button: Any, pressed: bool, _injected: bool = False
+    ) -> None:
         with self._state_lock:
             if self.state != "recording" or not self.settings["capture_mouse"]:
                 return
@@ -688,7 +698,9 @@ class MuMacrosWindow(ActionEditorMixin, QtWidgets.QMainWindow):
                 "x": int(x), "y": int(y), "button": button_name,
             }))
 
-    def _on_mouse_scroll(self, x: int, y: int, _dx: int, dy: int) -> None:
+    def _on_mouse_scroll(
+        self, x: int, y: int, _dx: int, dy: int, _injected: bool = False
+    ) -> None:
         with self._state_lock:
             if self.state == "recording" and self.settings["capture_mouse"]:
                 self._queue_live_action(self.recorder.record_with_action("scroll", {

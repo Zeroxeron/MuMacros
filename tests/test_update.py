@@ -187,7 +187,7 @@ def test_urlopen_uses_certifi_ca_bundle_when_available(monkeypatch):
 
     monkeypatch.delenv("SSL_CERT_FILE", raising=False)
     config = UpdateConfig("example/mumacros")
-    client = GitHubUpdateClient(config, current_version="0.6.0")
+    client = GitHubUpdateClient(config, current_version="0.6.1")
     sentinel_context = object()
     observed = {}
 

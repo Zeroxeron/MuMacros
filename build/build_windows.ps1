@@ -38,6 +38,7 @@ try {
         '--assume-yes-for-downloads',
         '--standalone',
         '--enable-plugin=pyside6',
+        '--include-qt-plugins=platforms,styles,imageformats,iconengines',
         '--windows-console-mode=disable',
         '--output-dir=build/dist',
         '--output-filename=MuMacros.exe',
@@ -47,6 +48,11 @@ try {
         '--include-module=ui.ui_target',
         '--include-module=resources_rc',
         '--include-package=pynput',
+        # pynput selects platform backends through importlib at runtime.
+        '--include-module=pynput.keyboard._win32',
+        '--include-module=pynput.mouse._win32',
+        '--include-module=pynput._util.win32',
+        '--include-module=pynput._util.win32_vks',
         '--include-package=pydirectinput',
         '--include-package=cv2',
         '--include-package=numpy',
@@ -59,6 +65,7 @@ try {
         '--nofollow-import-to=pytest',
         '--nofollow-import-to=unittest',
         '--include-data-files=update_config.json=update_config.json',
+        '--report=build/dist/nuitka-report.xml',
         'main.py'
     )
     & python @NuitkaArgs
@@ -87,6 +94,44 @@ try {
         $DistDir = $ExpectedDistDir
         $Executable = Join-Path $DistDir 'MuMacros.exe'
     }
+
+    # Embed the Windows Explorer icon after Nuitka compilation. This avoids
+    # Nuitka's PySide6 QApplication icon-extraction hook and keeps the compiled
+    # Qt startup path independent from executable icon extraction.
+    Copy-Item (Join-Path $ProjectRoot 'icon.ico') $DistDir -Force
+    Write-Host 'Embedding the MuMacros executable icon...'
+    & python (Join-Path $ProjectRoot 'build/embed_icon.py') $Executable (Join-Path $ProjectRoot 'icon.ico')
+    if ($LASTEXITCODE -ne 0) { throw 'Embedding the MuMacros executable icon failed.' }
+
+    # Smoke-test the actual standalone executable before creating portable or
+    # installer artifacts. The offscreen Qt platform allows this on CI runners
+    # without an interactive desktop session.
+    Write-Host 'Smoke-testing the compiled application and Qt forms...'
+    $PreviousQtPlatform = $env:QT_QPA_PLATFORM
+    $env:QT_QPA_PLATFORM = 'offscreen'
+    try {
+        & $Executable '--smoke-test'
+        $SmokeTestExitCode = $LASTEXITCODE
+    }
+    finally {
+        if ($null -eq $PreviousQtPlatform) {
+            Remove-Item Env:\QT_QPA_PLATFORM -ErrorAction SilentlyContinue
+        }
+        else {
+            $env:QT_QPA_PLATFORM = $PreviousQtPlatform
+        }
+    }
+    if ($SmokeTestExitCode -ne 0) {
+        $SmokeLog = Join-Path $DistDir 'mumacros.log'
+        if (Test-Path $SmokeLog) {
+            Write-Host 'Compiled application smoke-test log:'
+            Get-Content $SmokeLog
+        }
+        throw "The compiled application failed its startup smoke test (exit code $SmokeTestExitCode)."
+    }
+    # The build-only diagnostic log must not be shipped to end users.
+    Remove-Item (Join-Path $DistDir 'mumacros.log') -Force -ErrorAction SilentlyContinue
+    Get-ChildItem $DistDir -Filter 'mumacros.log.*' -File | Remove-Item -Force -ErrorAction SilentlyContinue
 
     # Optional Authenticode signing. The certificate must already be installed
     # in CurrentUser\My; the thumbprint is supplied through the environment.

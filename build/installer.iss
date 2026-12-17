@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "0.6.0"
+  #define AppVersion "0.6.1"
 #endif
 
 #define AppName "MuMacros"
@@ -11,6 +11,7 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher=MuMacros
+SetupIconFile=icon.ico
 DefaultDirName={localappdata}\Programs\MuMacros
 DefaultGroupName=MuMacros
 DisableProgramGroupPage=yes
@@ -41,8 +42,8 @@ Name: "{app}\screenshots"
 Name: "{app}\updates"
 
 [Icons]
-Name: "{autoprograms}\MuMacros"; Filename: "{app}\{#AppExeName}"
-Name: "{autodesktop}\MuMacros"; Filename: "{app}\{#AppExeName}"; Tasks: desktopicon
+Name: "{autoprograms}\MuMacros"; Filename: "{app}\{#AppExeName}"; IconFilename: "{app}\icon.ico"
+Name: "{autodesktop}\MuMacros"; Filename: "{app}\{#AppExeName}"; IconFilename: "{app}\icon.ico"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#AppExeName}"; Description: "Launch MuMacros"; Flags: nowait postinstall skipifsilent
