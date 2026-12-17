@@ -5,6 +5,7 @@ _misc/
 .mypy_cache/
 .ruff_cache/
 .venv/
+.idea/
 venv/
 macros/*
 mumacros.log

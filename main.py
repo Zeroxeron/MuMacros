@@ -1,22 +1,5 @@
 """MuMacros v0.5b launcher."""
 
-# ----- DO NOT REMOVE -----
-#    USEFUL LINKS :
-# https://fonts.google.com/icons?icons.set=Material+Icons
-# https://youtu.be/au01t_WOe_Q
-# https://rutube.ru/video/ae9df11b859f2e2a5465135b37e1e9d9/?r=wd - custom titleBar
-#
-#    DESIGNER :
-# Y:\PyProjects\MuMacros\.venv\Lib\site-packages\PySide6\designer.exe
-#
-#    USER INTERFACE UPDATES :
-# pyside6-rcc ui\resources.qrc -o resources_rc.py
-# pyside6-uic ui\designer\ui_main.ui -o ui\ui_main.py
-# pyside6-uic ui\designer\ui_settings.ui -o ui\ui_settings.py
-# pyside6-uic ui\designer\ui_target.ui -o ui\ui_target.py
-
-
-
 from __future__ import annotations
 
 import logging
