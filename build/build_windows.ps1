@@ -35,6 +35,7 @@ try {
     $env:PYTHONPATH = "$ProjectRoot\src;$ProjectRoot;$env:PYTHONPATH"
     $NuitkaArgs = @(
         '-m', 'nuitka',
+        '--assume-yes-for-downloads',
         '--standalone',
         '--enable-plugin=pyside6',
         '--windows-console-mode=disable',
