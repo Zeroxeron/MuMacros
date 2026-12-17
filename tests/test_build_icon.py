@@ -115,5 +115,5 @@ def test_embed_icon_discards_resource_update_on_failure(monkeypatch, tmp_path):
 
 def test_installer_and_shortcuts_use_the_application_icon():
     installer = (PROJECT_ROOT / "build" / "installer.iss").read_text(encoding="utf-8")
-    assert "SetupIconFile=icon.ico" in installer
+    assert "SetupIconFile=..\\icon.ico" in installer
     assert 'IconFilename: "{app}\\icon.ico"' in installer
