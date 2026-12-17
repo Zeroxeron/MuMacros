@@ -634,10 +634,11 @@ class Ui_MainWindow(object):
         __qtablewidgetitem1.setFont(font2);
         self.tableWidget.setHorizontalHeaderItem(1, __qtablewidgetitem1)
         self.tableWidget.setObjectName(u"tableWidget")
+        self.tableWidget.setMinimumSize(QSize(526, 0))
         self.tableWidget.setStyleSheet(u"QTableWidget {\n"
 "border-radius: 8px;\n"
 "border: none;\n"
-"background-color: rgba(30, 30, 30, 110);\n"
+"background-color: rgba(0, 0, 0, 0);\n"
 "color: rgb(237, 237, 237);\n"
 "outline:none;\n"
 "}\n"
@@ -654,7 +655,7 @@ class Ui_MainWindow(object):
 "QTableWidget::item::selected {\n"
 "background-color: rgba(55, 55, 0, 255);\n"
 "color: rgb(255, 255, 0);\n"
-"margin-left: 12px;\n"
+"margin-left: 8px;\n"
 "}\n"
 "\n"
 "QTableWidget::item:hover {\n"
@@ -679,8 +680,8 @@ class Ui_MainWindow(object):
 "border-radius: 8px;\n"
 "}\n"
 "\n"
-"QScrollBar::sub-line, "
-                        "QScrollBar::add-line {\n"
+"QScrollBar::sub-line, QScrol"
+                        "lBar::add-line {\n"
 "background: rgba(92, 92, 92, 155);\n"
 "border: none;\n"
 "border-radius: 8px;\n"
@@ -699,13 +700,14 @@ class Ui_MainWindow(object):
         self.tableWidget.setCornerButtonEnabled(True)
         self.tableWidget.setRowCount(0)
         self.tableWidget.horizontalHeader().setVisible(True)
-        self.tableWidget.horizontalHeader().setMinimumSectionSize(26)
-        self.tableWidget.horizontalHeader().setDefaultSectionSize(80)
+        self.tableWidget.horizontalHeader().setMinimumSectionSize(120)
+        self.tableWidget.horizontalHeader().setDefaultSectionSize(120)
         self.tableWidget.horizontalHeader().setProperty(u"showSortIndicator", False)
         self.tableWidget.horizontalHeader().setStretchLastSection(True)
         self.tableWidget.verticalHeader().setVisible(False)
-        self.tableWidget.verticalHeader().setMinimumSectionSize(20)
-        self.tableWidget.verticalHeader().setDefaultSectionSize(20)
+        self.tableWidget.verticalHeader().setMinimumSectionSize(16)
+        self.tableWidget.verticalHeader().setDefaultSectionSize(16)
+        self.tableWidget.verticalHeader().setProperty(u"showSortIndicator", False)
 
         self.verticalLayout_9.addWidget(self.tableWidget)
 
@@ -877,6 +879,7 @@ class Ui_MainWindow(object):
         self.verticalLayout_4.setObjectName(u"verticalLayout_4")
         self.label_action_info = QLabel(self.verticallayout_action_properties)
         self.label_action_info.setObjectName(u"label_action_info")
+        self.label_action_info.setFont(font2)
         self.label_action_info.setStyleSheet(u"background-color: rgba(0,0,0,0);\n"
 "color: rgba(255, 255, 255,140);")
         self.label_action_info.setAlignment(Qt.AlignmentFlag.AlignCenter)

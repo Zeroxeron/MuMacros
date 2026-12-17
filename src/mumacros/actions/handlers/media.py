@@ -2,9 +2,17 @@
 
 from __future__ import annotations
 
+import ctypes
+import os
+import re
+from ctypes import wintypes
 from pathlib import Path
+from typing import Any
 
 from ..registry import ActionContext, ActionHandlerError, ActionRegistry
+
+
+_ALIAS_RE = re.compile(r"^mumacros_sound_[0-9]+$")
 
 
 def register_media_handlers(registry: ActionRegistry) -> None:
@@ -13,27 +21,78 @@ def register_media_handlers(registry: ActionRegistry) -> None:
     registry.register("screenshot", save_screenshot)
 
 
-def play_sound(action: dict, context: ActionContext) -> None:
+def _send_mci_command(command: str) -> str:
+    """Send one MCI command through Windows' built-in winmm library."""
+    if os.name != "nt":
+        raise OSError("Sound playback through MCI is available on Windows only")
+
+    winmm = ctypes.WinDLL("winmm", use_last_error=True)
+    send = winmm.mciSendStringW
+    send.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.UINT, wintypes.HWND]
+    send.restype = wintypes.UINT
+    output = ctypes.create_unicode_buffer(512)
+    result = int(send(command, output, len(output), None))
+    if result:
+        error_text = ctypes.create_unicode_buffer(512)
+        get_error = winmm.mciGetErrorStringW
+        get_error.argtypes = [wintypes.UINT, wintypes.LPWSTR, wintypes.UINT]
+        get_error.restype = wintypes.BOOL
+        if get_error(result, error_text, len(error_text)):
+            message = error_text.value
+        else:
+            message = f"MCI error {result}"
+        raise OSError(message)
+    return output.value
+
+
+def play_sound(action: dict[str, Any], context: ActionContext) -> None:
+    """Play supported Windows media asynchronously without pygame.
+
+    MCI is part of Windows (winmm.dll). Finished aliases are reclaimed the
+    next time another sound is played, allowing multiple overlapping sounds
+    without keeping a heavyweight multimedia framework in the application.
+    """
     path = Path(action["data"]["path"]).expanduser()
     if not path.is_file():
         raise ActionHandlerError(f"Sound file does not exist: {path}")
+    if '"' in str(path):
+        raise ActionHandlerError("Sound paths cannot contain a double quote")
+
     try:
-        import pygame
-    except ImportError as exc:
-        raise ActionHandlerError(
-            "Sound playback requires pygame (install requirements.txt)"
-        ) from exc
-    try:
-        if not pygame.mixer.get_init():
-            pygame.mixer.init()
-        sound = pygame.mixer.Sound(str(path))
-        sound.set_volume(float(action["data"].get("volume", 1.0)))
-        channel = sound.play()
-        channels = context.resources.setdefault("sound_channels", [])
-        channels.append((sound, channel))
-        context.resources["sound_channels"] = [
-            item for item in channels if item[1] is not None and item[1].get_busy()
-        ]
+        aliases = context.resources.setdefault("mci_sound_aliases", set())
+        # Release aliases whose playback has completed. If the device vanished
+        # or its state cannot be queried, close it defensively as well.
+        for alias in tuple(aliases):
+            if not isinstance(alias, str) or not _ALIAS_RE.fullmatch(alias):
+                aliases.discard(alias)
+                continue
+            try:
+                mode = _send_mci_command(f"status {alias} mode").strip().lower()
+            except OSError:
+                mode = "stopped"
+            if mode == "stopped":
+                try:
+                    _send_mci_command(f"close {alias}")
+                except OSError:
+                    pass
+                aliases.discard(alias)
+
+        counter = int(context.resources.get("mci_sound_counter", 0)) + 1
+        context.resources["mci_sound_counter"] = counter
+        alias = f"mumacros_sound_{counter}"
+        _send_mci_command(f'open "{path}" alias {alias}')
+        aliases.add(alias)
+        try:
+            volume = float(action["data"].get("volume", 1.0))
+            volume_mci = max(0, min(1000, round(volume * 1000)))
+            _send_mci_command(f"setaudio {alias} volume to {volume_mci}")
+            _send_mci_command(f"play {alias}")
+        except Exception:
+            try:
+                _send_mci_command(f"close {alias}")
+            finally:
+                aliases.discard(alias)
+            raise
     except Exception as exc:
         raise ActionHandlerError(f"Unable to play sound: {exc}") from exc
 
@@ -47,12 +106,7 @@ def find_template(action: dict, context: ActionContext) -> None:
 
 
 def save_screenshot(action: dict, context: ActionContext) -> None:
-    """Save an on-demand frame as the next s_N image in screenshots/.
-
-    A non-empty ``path`` overrides the output directory. Any capture or write
-    failure is non-fatal by design: optional screenshot actions must not abort
-    the macro that contains them.
-    """
+    """Save an on-demand frame as the next s_N image in screenshots/."""
     try:
         if context.frame_provider is None:
             raise RuntimeError("No screen/window capture provider is configured")
@@ -79,9 +133,6 @@ def save_screenshot(action: dict, context: ActionContext) -> None:
             if not destination.exists():
                 break
             index += 1
-        # Reserve the number in memory as well, so two screenshots in one
-        # macro never reuse a name even when an encoder/mock returns without
-        # creating a file (or while the file system is still flushing it).
         counters[counter_key] = index + 1
 
         import cv2

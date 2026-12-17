@@ -1076,11 +1076,17 @@ color: rgba(255, 255, 255,140);</string>
        <layout class="QVBoxLayout" name="verticalLayout_9">
         <item>
          <widget class="QTableWidget" name="tableWidget">
+          <property name="minimumSize">
+           <size>
+            <width>526</width>
+            <height>0</height>
+           </size>
+          </property>
           <property name="styleSheet">
            <string notr="true">QTableWidget {
 border-radius: 8px;
 border: none;
-background-color: rgba(30, 30, 30, 110);
+background-color: rgba(0, 0, 0, 0);
 color: rgb(237, 237, 237);
 outline:none;
 }
@@ -1097,7 +1103,7 @@ margin-right: 6px;
 QTableWidget::item::selected {
 background-color: rgba(55, 55, 0, 255);
 color: rgb(255, 255, 0);
-margin-left: 12px;
+margin-left: 8px;
 }
 
 QTableWidget::item:hover {
@@ -1157,10 +1163,10 @@ border-radius: 8px;
            <bool>true</bool>
           </attribute>
           <attribute name="horizontalHeaderMinimumSectionSize">
-           <number>26</number>
+           <number>120</number>
           </attribute>
           <attribute name="horizontalHeaderDefaultSectionSize">
-           <number>80</number>
+           <number>120</number>
           </attribute>
           <attribute name="horizontalHeaderShowSortIndicator" stdset="0">
            <bool>false</bool>
@@ -1172,10 +1178,13 @@ border-radius: 8px;
            <bool>false</bool>
           </attribute>
           <attribute name="verticalHeaderMinimumSectionSize">
-           <number>20</number>
+           <number>16</number>
           </attribute>
           <attribute name="verticalHeaderDefaultSectionSize">
-           <number>20</number>
+           <number>16</number>
+          </attribute>
+          <attribute name="verticalHeaderShowSortIndicator" stdset="0">
+           <bool>false</bool>
           </attribute>
           <column>
            <property name="text">
@@ -1490,6 +1499,12 @@ border-radius: 8px;
           <layout class="QVBoxLayout" name="verticalLayout_4">
            <item>
             <widget class="QLabel" name="label_action_info">
+             <property name="font">
+              <font>
+               <family>Deledda Open</family>
+               <pointsize>-1</pointsize>
+              </font>
+             </property>
              <property name="styleSheet">
               <string notr="true">background-color: rgba(0,0,0,0);
 color: rgba(255, 255, 255,140);</string>

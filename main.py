@@ -1,4 +1,4 @@
-"""MuMacros v0.5b launcher."""
+"""MuMacros v0.6.0 launcher."""
 
 from __future__ import annotations
 

@@ -27,9 +27,9 @@ Download the latest installer or portable build from the [MuMacros Releases page
 1. Start MuMacros and enter a name for your macro.
 2. Press **F1** or click the Record button to start recording.
 3. Perform the keyboard and mouse actions you want to automate.
-4. Press **F1** or click Record again to stop.
+4. Press **F1** or click Record button again to stop.
 5. Click **Save** to keep the macro.
-6. Press **F2** or click Play to run it.
+6. Press **F2** or click Play button to run it.
 
 **Important:** Starting a recording creates a new action sequence and replaces the current list. Save an existing macro before recording over it if you want to keep it.
 
@@ -37,9 +37,9 @@ F1 and F2 are the default hotkeys. You can change them in **Settings**. Pressing
 
 ## Edit a macro
 
-The action list shows the steps in your macro and their timing. Select an action to view its properties. To add a step, choose an action from the action-type list, add it, fill in its properties, and apply the changes to the selected row or rows. You can select multiple rows when the same property should be changed on more than one action.
+The action list shows the steps in your macro and their timing. Select an action to view its properties. To add a step, choose an action type, fill in its properties, and click **Add**. Changes to a selected action are applied immediately. You can select multiple rows to change a shared property on several actions at once. Time changes are applied after you deselect the action; the list then moves it to the matching position automatically.
 
-Use the macro name field and **Save** to store your changes. The folder button opens the folder where your macros are kept.
+You can drag actions to reorder them. The **Default time difference** setting controls the spacing used when an action is moved. Use **Ctrl+Z** to undo and **Ctrl+Y** to redo editing steps. **Ctrl+C** copies selected actions, **Ctrl+V** pastes them, and **Delete** removes them. Use the macro name field and **Save** to store your changes. The folder button opens the folder where your macros are kept.
 
 ## Actions you can use
 
@@ -71,10 +71,11 @@ MuMacros can work with the whole screen or a selected application window. Use **
 Open **Settings** to adjust the following options:
 
 - **Macro saving mode:** `MMZ` is the recommended compact format. JSON and CSV are available when you prefer formats that are easier to inspect in other tools.
-- **Input sampling:** `Lossless` records every mouse-movement event and is the default. `Balanced` and `Reduced` filter some mouse-movement events to create smaller, less detailed recordings. Keyboard and mouse-button events are still recorded.
-- **Update live:** Show new actions in the list while recording. Turning this off only hides live list updates; recording continues.
-- **Input sender:** `PyDirectInput` is the default. `pynput` is available as an alternative if an application does not respond as expected.
-- **Recording and playback hotkeys:** Change the default F1 and F2 shortcuts.
+- **Input sampling:** `All` records every mouse-movement event. `Balanced` and `Reduced` filter some movement events to create smaller recordings. `Clicks only` records mouse-button clicks and keyboard events without movement or wheel events.
+- **Update live:** Turn the action-list updates on or off while recording. Recording itself continues either way.
+- **Input sender:** `Direct` is the default sender. `Simple` is an alternative to try when an application does not respond as expected.
+- **Default time difference:** Sets the time gap used when placing or moving actions in the list.
+- **Recording and playback hotkeys:** Change the default F1 and F2 shortcuts. Select a hotkey setting and press the desired key.
 
 Your settings are saved automatically and restored when MuMacros starts again.
 

@@ -100,7 +100,7 @@ def test_check_selects_latest_semver_and_reports_installer(monkeypatch):
     ]).encode()
     monkeypatch.setattr(
         "mumacros.update.urllib.request.urlopen",
-        lambda request, timeout: FakeResponse(payload),
+        lambda request, timeout, **kwargs: FakeResponse(payload),
     )
     result = client.check_for_updates()
     assert result.update_available is True
@@ -117,7 +117,7 @@ def test_check_can_exclude_prereleases(monkeypatch):
     ]).encode()
     monkeypatch.setattr(
         "mumacros.update.urllib.request.urlopen",
-        lambda request, timeout: FakeResponse(payload),
+        lambda request, timeout, **kwargs: FakeResponse(payload),
     )
     result = client.check_for_updates()
     assert result.latest_release.tag_name == "v0.5"
@@ -133,7 +133,7 @@ def test_download_installer_verifies_digest_and_writes_file(tmp_path, monkeypatc
     payload = json.dumps([_release("v0.6", digest=checksum)]).encode()
     responses = [FakeResponse(payload), FakeResponse(content)]
 
-    def fake_urlopen(_request, timeout):
+    def fake_urlopen(_request, timeout, **kwargs):
         return responses.pop(0)
 
     monkeypatch.setattr("mumacros.update.urllib.request.urlopen", fake_urlopen)
@@ -151,7 +151,7 @@ def test_download_discards_integrity_mismatch(tmp_path, monkeypatch):
     responses = [FakeResponse(payload), FakeResponse(content)]
     monkeypatch.setattr(
         "mumacros.update.urllib.request.urlopen",
-        lambda _request, timeout: responses.pop(0),
+        lambda _request, timeout, **kwargs: responses.pop(0),
     )
     result = client.check_for_updates()
     with pytest.raises(UpdateIntegrityError):
@@ -175,8 +175,35 @@ def test_download_can_use_release_checksum_manifest(tmp_path, monkeypatch):
     responses = [FakeResponse(payload), FakeResponse(manifest), FakeResponse(content)]
     monkeypatch.setattr(
         "mumacros.update.urllib.request.urlopen",
-        lambda _request, timeout: responses.pop(0),
+        lambda _request, timeout, **kwargs: responses.pop(0),
     )
     result = client.check_for_updates()
     saved = client.download_installer(result.latest_release, tmp_path)
     assert saved.read_bytes() == content
+
+
+def test_urlopen_uses_certifi_ca_bundle_when_available(monkeypatch):
+    import certifi
+
+    monkeypatch.delenv("SSL_CERT_FILE", raising=False)
+    config = UpdateConfig("example/mumacros")
+    client = GitHubUpdateClient(config, current_version="0.6.0")
+    sentinel_context = object()
+    observed = {}
+
+    def fake_context(*, cafile):
+        observed["cafile"] = cafile
+        return sentinel_context
+
+    monkeypatch.setattr("mumacros.update.ssl.create_default_context", fake_context)
+
+    def fake_urlopen(request, timeout, context):
+        observed["context"] = context
+        observed["timeout"] = timeout
+        return FakeResponse(b"{}")
+
+    monkeypatch.setattr("mumacros.update.urllib.request.urlopen", fake_urlopen)
+    client._urlopen(client._request("https://api.github.com/test"))
+    assert observed["cafile"] == certifi.where()
+    assert observed["context"] is sentinel_context
+    assert observed["timeout"] == config.request_timeout

@@ -16,16 +16,21 @@ from PySide6.QtGui import (QBrush, QColor, QConicalGradient, QCursor,
     QImage, QKeySequence, QLinearGradient, QPainter,
     QPalette, QPixmap, QRadialGradient, QTransform)
 from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QHBoxLayout,
-    QLabel, QLayout, QLineEdit, QSizePolicy,
-    QSpacerItem, QVBoxLayout, QWidget)
+    QLabel, QLayout, QLineEdit, QPushButton,
+    QSizePolicy, QSpacerItem, QVBoxLayout, QWidget)
 import resources_rc
 
 class Ui_Dialog(object):
     def setupUi(self, Dialog):
         if not Dialog.objectName():
             Dialog.setObjectName(u"Dialog")
-        Dialog.resize(660, 514)
-        Dialog.setMaximumSize(QSize(660, 514))
+        Dialog.resize(660, 545)
+        sizePolicy = QSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Minimum)
+        sizePolicy.setHorizontalStretch(0)
+        sizePolicy.setVerticalStretch(0)
+        sizePolicy.setHeightForWidth(Dialog.sizePolicy().hasHeightForWidth())
+        Dialog.setSizePolicy(sizePolicy)
+        Dialog.setMaximumSize(QSize(660, 545))
         Dialog.setStyleSheet(u"background-color: qlineargradient(spread:pad, x1:1, y1:1, x2:0, y2:0, stop:0\n"
 "rgba(12,0,0, 255), stop:0.427447 rgba(16, 8, 8, 255), stop:1 rgba(4, 4, 4, 255));\n"
 "font-family: Deledda Open;")
@@ -42,11 +47,11 @@ class Ui_Dialog(object):
 
         self.label_target_title = QLabel(Dialog)
         self.label_target_title.setObjectName(u"label_target_title")
-        sizePolicy = QSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        sizePolicy.setHorizontalStretch(0)
-        sizePolicy.setVerticalStretch(0)
-        sizePolicy.setHeightForWidth(self.label_target_title.sizePolicy().hasHeightForWidth())
-        self.label_target_title.setSizePolicy(sizePolicy)
+        sizePolicy1 = QSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        sizePolicy1.setHorizontalStretch(0)
+        sizePolicy1.setVerticalStretch(0)
+        sizePolicy1.setHeightForWidth(self.label_target_title.sizePolicy().hasHeightForWidth())
+        self.label_target_title.setSizePolicy(sizePolicy1)
         font = QFont()
         font.setFamilies([u"Deledda Open"])
         font.setPointSize(20)
@@ -64,8 +69,8 @@ class Ui_Dialog(object):
 
         self.box_target_processes = QComboBox(Dialog)
         self.box_target_processes.setObjectName(u"box_target_processes")
-        sizePolicy.setHeightForWidth(self.box_target_processes.sizePolicy().hasHeightForWidth())
-        self.box_target_processes.setSizePolicy(sizePolicy)
+        sizePolicy1.setHeightForWidth(self.box_target_processes.sizePolicy().hasHeightForWidth())
+        self.box_target_processes.setSizePolicy(sizePolicy1)
         self.box_target_processes.setMaximumSize(QSize(640, 16777215))
         font1 = QFont()
         font1.setFamilies([u"Deledda Open"])
@@ -170,17 +175,40 @@ class Ui_Dialog(object):
 
         self.verticalLayout.addWidget(self.le_target_hwnd)
 
-        self.label_target_preview = QLabel(Dialog)
-        self.label_target_preview.setObjectName(u"label_target_preview")
-        sizePolicy.setHeightForWidth(self.label_target_preview.sizePolicy().hasHeightForWidth())
-        self.label_target_preview.setSizePolicy(sizePolicy)
-        self.label_target_preview.setMinimumSize(QSize(640, 360))
-        self.label_target_preview.setMaximumSize(QSize(640, 360))
+        self.pushButton = QPushButton(Dialog)
+        self.pushButton.setObjectName(u"pushButton")
         font2 = QFont()
         font2.setFamilies([u"Deledda Open"])
-        font2.setPointSize(15)
-        font2.setItalic(False)
-        self.label_target_preview.setFont(font2)
+        font2.setPointSize(16)
+        self.pushButton.setFont(font2)
+        self.pushButton.setStyleSheet(u"QPushButton {\n"
+"background-color: rgba(255, 255, 255,90);\n"
+"border-radius: 8px;\n"
+"border: 2px solid rgba(232, 234, 237, 255);\n"
+"color: rgba(232, 234, 237, 255);\n"
+"}\n"
+"\n"
+"QPushButton:hover {\n"
+"background-color: rgba(255, 255, 212,100);\n"
+"}\n"
+"\n"
+"QPushButton:pressed {\n"
+"background-color: rgba(0, 255, 0,140);\n"
+"}")
+
+        self.verticalLayout.addWidget(self.pushButton)
+
+        self.label_target_preview = QLabel(Dialog)
+        self.label_target_preview.setObjectName(u"label_target_preview")
+        sizePolicy1.setHeightForWidth(self.label_target_preview.sizePolicy().hasHeightForWidth())
+        self.label_target_preview.setSizePolicy(sizePolicy1)
+        self.label_target_preview.setMinimumSize(QSize(640, 360))
+        self.label_target_preview.setMaximumSize(QSize(640, 360))
+        font3 = QFont()
+        font3.setFamilies([u"Deledda Open"])
+        font3.setPointSize(15)
+        font3.setItalic(False)
+        self.label_target_preview.setFont(font3)
         self.label_target_preview.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
         self.label_target_preview.setStyleSheet(u"color: rgba(255, 255, 255,255);\n"
 "\n"
@@ -208,6 +236,7 @@ class Ui_Dialog(object):
     def retranslateUi(self, Dialog):
         Dialog.setWindowTitle(QCoreApplication.translate("Dialog", u"Target Selection", None))
         self.label_target_title.setText(QCoreApplication.translate("Dialog", u"Select Target:", None))
+        self.pushButton.setText(QCoreApplication.translate("Dialog", u"Select", None))
         self.label_target_preview.setText(QCoreApplication.translate("Dialog", u"No Preview", None))
     # retranslateUi
 

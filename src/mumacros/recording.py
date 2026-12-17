@@ -12,6 +12,7 @@ _SAMPLING = {
     "lossless": (0.0, 0),
     "balanced": (0.008, 2),
     "reduced": (0.025, 5),
+    "clicks_only": (float("inf"), 0),
 }
 
 
@@ -83,6 +84,8 @@ class RecordingSession:
                 return None
             now = self._clock()
             elapsed = max(0.0, now - self._started_at)
+            if self._sampling_mode == "clicks_only" and action_type in {"mouse_move", "scroll"}:
+                return None
             if action_type == "mouse_move" and not self._accept_mouse_move(now, data):
                 return None
             action = validate_action({"type": action_type, "time": elapsed, "data": data})
@@ -143,6 +146,8 @@ class RecordingSession:
 
     def _accept_mouse_move(self, now: float, data: dict[str, Any]) -> bool:
         minimum_interval, minimum_distance = _SAMPLING[self._sampling_mode]
+        if self._sampling_mode == "clicks_only":
+            return False
         if self._sampling_mode == "lossless":
             self._last_move_at = now
             self._last_move = (data["x"], data["y"])

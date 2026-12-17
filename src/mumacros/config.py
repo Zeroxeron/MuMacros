@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import tempfile
 from pathlib import Path
@@ -24,11 +25,13 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "macro_saving_mode": "mmz",
     "input_sampling": "lossless",
     "update_live": True,
-    "input_sender": "pydirectinput",
+    "input_sender": "direct",
+    "default_time_difference": 0.1,
 }
 
 SAVE_MODES = {"csv", "json", "mmz"}
-SAMPLING_MODES = {"lossless", "balanced", "reduced"}
+SAMPLING_MODES = {"lossless", "balanced", "reduced", "clicks_only"}
+INPUT_SENDERS = {"simple", "direct"}
 
 
 class SettingsStore:
@@ -41,24 +44,13 @@ class SettingsStore:
             loaded = json.loads(self.path.read_text(encoding="utf-8"))
             if isinstance(loaded, dict):
                 settings.update(loaded)
-                stored_version = str(loaded.get("app_version", "0")).strip().removeprefix("v")
-                current_versions = {
-                    CURRENT_VERSION,
-                    f"{CURRENT_VERSION}.0",
-                    # Settings written by v0.5 pre-release already allowed
-                    # an explicit sender choice and must not be migrated.
-                    "0.5",
-                    "0.5.0",
-                }
-                # Previous 4.x builds exposed only pynput, so an old persisted
-                # value of pynput was the default rather than an explicit user
-                # choice. Migrate that legacy setting once; new v0.5 settings
-                # can still explicitly choose pynput and retain that choice.
-                if (
-                    stored_version not in current_versions
-                    and loaded.get("input_sender") == "pynput"
-                ):
-                    settings["input_sender"] = "pydirectinput"
+                # Translate sender identifiers used by older builds to the
+                # two stable labels exposed by the current Designer UI.
+                legacy_sender = loaded.get("input_sender")
+                if legacy_sender in {"pydirectinput", "direct"}:
+                    settings["input_sender"] = "direct"
+                elif legacy_sender in {"pynput", "pyinput", "simple"}:
+                    settings["input_sender"] = "simple"
         except FileNotFoundError:
             pass
         except (OSError, json.JSONDecodeError):
@@ -104,14 +96,30 @@ class SettingsStore:
         ):
             if not isinstance(result[name], bool):
                 result[name] = default
-        supported_senders = {"pynput", "pydirectinput"}
+
         sender = result.get("input_sender")
-        if not isinstance(sender, str) or sender not in supported_senders:
-            result["input_sender"] = "pydirectinput"
+        sender_aliases = {
+            "pydirectinput": "direct",
+            "pynput": "simple",
+            "pyinput": "simple",
+        }
+        if isinstance(sender, str):
+            sender = sender_aliases.get(sender, sender)
+        result["input_sender"] = sender if sender in INPUT_SENDERS else "direct"
+
         if not isinstance(result["macro_saving_mode"], str) or result["macro_saving_mode"] not in SAVE_MODES:
             result["macro_saving_mode"] = "mmz"
         if not isinstance(result["input_sampling"], str) or result["input_sampling"] not in SAMPLING_MODES:
             result["input_sampling"] = "lossless"
+
+        try:
+            time_difference = float(result.get("default_time_difference", 0.1))
+            if not math.isfinite(time_difference) or not 0.0 <= time_difference <= 3600.0:
+                raise ValueError
+        except (TypeError, ValueError):
+            time_difference = 0.1
+        result["default_time_difference"] = time_difference
+
         capture_key = canonical_key_name(result.get("key_capture"))
         macro_key = canonical_key_name(result.get("key_macro"))
         if not _is_valid_key_name(capture_key):
@@ -122,6 +130,7 @@ class SettingsStore:
             )
         result["key_capture"] = capture_key
         result["key_macro"] = macro_key
+
         target = result.get("window_target")
         if not isinstance(target, dict) or not target.get("hwnd"):
             result["window_target"] = None
@@ -136,6 +145,7 @@ class SettingsStore:
                 }
             except (TypeError, ValueError):
                 result["window_target"] = None
+
         current_macro = result.get("current_macro", "new_macro")
         result["current_macro"] = (
             current_macro if isinstance(current_macro, str) and current_macro.strip()

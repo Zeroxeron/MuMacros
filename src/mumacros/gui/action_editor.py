@@ -1,11 +1,12 @@
-"""Reusable action table and property-editor behavior."""
+"""Action-list editor with live properties, clipboard, drag ordering and history."""
 
 from __future__ import annotations
 
 import copy
+import json
 from typing import Any
 
-from PySide6 import QtCore, QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QHBoxLayout,
@@ -13,7 +14,21 @@ from PySide6.QtWidgets import (
 )
 
 from ..config import canonical_key_name
-from ..models import action_summary, validate_action
+from ..models import action_summary, validate_action, validate_macro
+from .action_history import ActionHistory, reorder_action_block
+
+
+BUTTON_STYLE = (
+    "QPushButton {background-color: rgba(255, 255, 255,90);border-radius: 8px;"
+    "border: 2px solid rgba(232, 234, 237, 255);color: rgba(232, 234, 237, 255);}"
+    "QPushButton:hover {background-color: rgba(255, 255, 212,100);}"
+    "QPushButton:pressed {background-color: rgba(0, 255, 0,140);}"
+)
+LINE_EDIT_STYLE = (
+    "QLineEdit {background-color: rgba(255, 255, 255,90);"
+    "color: rgba(232, 234, 237, 255);border-radius: 8px;border: 2px solid;}"
+)
+LABEL_STYLE = "color: rgba(255, 255, 255,255);background: rgba(0, 0, 0, 0);"
 
 
 def format_time(value: float) -> str:
@@ -49,6 +64,14 @@ class ActionEditorMixin:
             self.ui.box_actions.addItem(label, action_type)
         self.ui.box_actions.blockSignals(False)
 
+        self.action_history = ActionHistory(limit=150)
+        self._history_fields_open: set[str] = set()
+        self._pending_time_value: float | None = None
+        self._committing_pending_time = False
+        self._loading_properties = False
+        self._editing_rows: list[int] = []
+        self._active_action_type = "wait"
+
         self.fields: dict[str, QWidget] = {}
         self.inputs: dict[str, Any] = {}
 
@@ -70,9 +93,6 @@ class ActionEditorMixin:
         screenshot_format.addItems(["png", "jpg"])
         self._add_field("format", "Image format", screenshot_format)
 
-        # Template-search options are stored directly in the action data. The
-        # fields are shown only for find_template and do not run any capture
-        # work while the user is editing a macro.
         self._add_field("grayscale", "Search in grayscale", self._checkbox())
         self._add_field("click", "Click when found", self._checkbox())
         self._add_field("random_area", "Click random point in template", self._checkbox())
@@ -82,9 +102,8 @@ class ActionEditorMixin:
         self._add_field("threshold", "Similarity threshold", self._double_spin(0.0, 1.0, 3))
         self._add_field("refresh_rate", "Screen/window refresh (s)", self._double_spin(0.001, 60.0, 3))
 
-        self.apply_button = QPushButton("Apply to selected", self.ui.verticallayout_action_properties)
-        self.apply_button.clicked.connect(self.apply_selected_actions)
-        self.ui.verticalLayout_4.insertWidget(2, self.apply_button)
+        # No Apply button: existing action properties are committed directly
+        # as the user edits them. Time remains pending until selection changes.
         self._field_rules = {
             "wait": {"time", "duration"},
             "key_down": {"time", "key"},
@@ -108,25 +127,41 @@ class ActionEditorMixin:
             "screenshot": {"time", "path", "format"},
         }
         self._set_visible_fields({"time"})
-        self._set_field_values({
+        self._set_field_values(self._default_field_values())
+
+        table = self.ui.tableWidget
+        table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows)
+        table.setSelectionMode(QtWidgets.QAbstractItemView.SelectionMode.ExtendedSelection)
+        table.setDragEnabled(True)
+        table.setAcceptDrops(True)
+        table.setDropIndicatorShown(True)
+        table.setDragDropMode(QtWidgets.QAbstractItemView.DragDropMode.DragDrop)
+        table.setDefaultDropAction(Qt.DropAction.MoveAction)
+        table.installEventFilter(self)
+
+    @staticmethod
+    def _default_field_values() -> dict[str, Any]:
+        return {
             "time": 0.0, "duration": 0.0, "key": "", "x": 0, "y": 0,
             "button": "left", "delta": 120, "path": "", "volume": 1.0,
-            "text": "", "macro_name": "", "window_target": "", "format": "png", "grayscale": True, "click": True,
-            "random_area": True, "key_press": None, "press_time": 0.05, "timeout": 3.0,
+            "text": "", "macro_name": "", "window_target": "", "format": "png",
+            "grayscale": True, "click": True, "random_area": True,
+            "key_press": None, "press_time": 0.05, "timeout": 3.0,
             "threshold": 0.8, "refresh_rate": 0.05,
-        })
-        self.ui.tableWidget.setSelectionBehavior(
-            QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows
-        )
-        self.ui.tableWidget.setSelectionMode(
-            QtWidgets.QAbstractItemView.SelectionMode.ExtendedSelection
-        )
+        }
 
     def _add_field(self, name: str, label: str, widget: QWidget) -> None:
         self.fields[name] = widget
         self.inputs[name] = widget
+        if isinstance(widget, QLineEdit):
+            widget.setStyleSheet(LINE_EDIT_STYLE)
+        elif isinstance(widget, QPushButton):
+            widget.setStyleSheet(BUTTON_STYLE)
         self.ui.layout_action.addRow(label, widget)
-        self._connect_field_dirty(name, widget)
+        label_widget = self.ui.layout_action.labelForField(widget)
+        if label_widget is not None:
+            label_widget.setStyleSheet(LABEL_STYLE)
+        self._connect_field_events(name, widget)
 
     def _add_path_field(self, name: str, label: str) -> None:
         container = QWidget(self.ui.verticallayout_action_properties)
@@ -135,29 +170,34 @@ class ActionEditorMixin:
         line_edit = self._line_edit("Select a path")
         browse = QPushButton("…", container)
         browse.setMaximumWidth(30)
+        browse.setStyleSheet(BUTTON_STYLE)
         browse.clicked.connect(lambda: self._browse_path(name))
         layout.addWidget(line_edit, 1)
         layout.addWidget(browse)
         self.fields[name] = container
         self.inputs[name] = line_edit
         self.path_label = QtWidgets.QLabel(label, self.ui.verticallayout_action_properties)
+        self.path_label.setStyleSheet(LABEL_STYLE)
         self.ui.layout_action.addRow(self.path_label, container)
-        self._connect_field_dirty(name, line_edit)
+        self._connect_field_events(name, line_edit)
 
-    def _connect_field_dirty(self, name: str, widget: QWidget) -> None:
+    def _connect_field_events(self, name: str, widget: QWidget) -> None:
         if isinstance(widget, QLineEdit):
-            widget.textEdited.connect(lambda _text, n=name: self._mark_dirty(n))
+            widget.textEdited.connect(lambda _text, n=name: self._field_changed(n))
+            widget.editingFinished.connect(lambda n=name: self._end_field_edit(n))
         elif isinstance(widget, (QSpinBox, QDoubleSpinBox)):
-            widget.valueChanged.connect(lambda _value, n=name: self._mark_dirty(n))
+            widget.valueChanged.connect(lambda _value, n=name: self._field_changed(n))
+            widget.editingFinished.connect(lambda n=name: self._end_field_edit(n))
         elif isinstance(widget, QComboBox):
-            widget.activated.connect(lambda _index, n=name: self._mark_dirty(n))
+            widget.activated.connect(lambda _index, n=name: self._field_changed(n))
         elif isinstance(widget, QCheckBox):
-            widget.toggled.connect(lambda _checked, n=name: self._mark_dirty(n))
+            widget.toggled.connect(lambda _checked, n=name: self._field_changed(n))
 
     @staticmethod
     def _line_edit(placeholder: str) -> QLineEdit:
         widget = QLineEdit()
         widget.setPlaceholderText(placeholder)
+        widget.setStyleSheet(LINE_EDIT_STYLE)
         return widget
 
     @staticmethod
@@ -180,9 +220,115 @@ class ActionEditorMixin:
         widget.setSingleStep(0.01)
         return widget
 
-    def _mark_dirty(self, name: str) -> None:
-        if not self._loading_properties:
-            self._dirty_fields.add(name)
+    def _end_field_edit(self, name: str) -> None:
+        self._history_fields_open.discard(name)
+
+    def _selected_rows(self) -> list[int]:
+        return sorted({index.row() for index in self.ui.tableWidget.selectedIndexes()})
+
+    def _push_history(self) -> None:
+        self.action_history.push(self.actions)
+        self._history_fields_open.clear()
+
+    def _push_history_for_field(self, name: str, widget: QWidget) -> None:
+        # Typing a path/key creates one history entry per editing session,
+        # rather than one entry per keystroke. Spin controls are treated the
+        # same way; checkboxes and combo-box activations are discrete steps.
+        if isinstance(widget, (QLineEdit, QSpinBox, QDoubleSpinBox)):
+            if name in self._history_fields_open:
+                return
+            self._history_fields_open.add(name)
+        self._push_history()
+        if isinstance(widget, (QLineEdit, QSpinBox, QDoubleSpinBox)):
+            self._history_fields_open.add(name)
+
+    def _field_value(self, name: str) -> Any:
+        widget = self.inputs[name]
+        if isinstance(widget, QLineEdit):
+            text = widget.text().strip()
+            if name == "key_press":
+                return canonical_key_name(text) or None
+            return text
+        if isinstance(widget, QCheckBox):
+            if widget.checkState() == Qt.CheckState.PartiallyChecked:
+                return None
+            return widget.isChecked()
+        if isinstance(widget, (QSpinBox, QDoubleSpinBox)):
+            return widget.value()
+        if isinstance(widget, QComboBox):
+            return widget.currentText()
+        return None
+
+    def _field_changed(self, name: str) -> None:
+        if self._loading_properties:
+            return
+        rows = self._selected_rows()
+        if not rows:
+            return
+        if name == "time":
+            self._pending_time_value = float(self._field_value("time"))
+            return
+
+        widget = self.inputs[name]
+        value = self._field_value(name)
+        self._push_history_for_field(name, widget)
+        changed_rows: list[int] = []
+        for row in rows:
+            if not 0 <= row < len(self.actions):
+                continue
+            action = self.actions[row]
+            self._apply_property_to_action(action, name, value)
+            changed_rows.append(row)
+        self._refresh_action_rows(changed_rows)
+
+    @staticmethod
+    def _apply_property_to_action(action: dict[str, Any], name: str, value: Any) -> None:
+        kind = action["type"]
+        data = action.setdefault("data", {})
+        if name == "duration" and kind == "wait":
+            data["duration"] = float(value)
+        elif name == "key" and kind in {"key_down", "key_up"}:
+            data["key"] = canonical_key_name(value)
+        elif name in {"x", "y"} and kind in {"mouse_move", "mouse_down", "mouse_up", "scroll"}:
+            data[name] = int(value)
+        elif name == "button" and kind in {"mouse_down", "mouse_up"}:
+            data["button"] = str(value).lower()
+        elif name == "delta" and kind == "scroll":
+            data["delta"] = int(value)
+        elif name == "path" and kind in {
+            "open_directory", "launch_file", "play_sound", "find_template",
+            "run_script", "screenshot",
+        }:
+            data["path"] = str(value)
+        elif name == "volume" and kind == "play_sound":
+            data["volume"] = float(value)
+        elif name == "text" and kind == "win_notification":
+            data["text"] = str(value)
+        elif name == "macro_name" and kind == "run_macro":
+            data["name"] = str(value)
+        elif name == "window_target" and kind in {"activate_window", "close_window"}:
+            data["target"] = str(value)
+        elif name == "format" and kind == "screenshot":
+            data["format"] = str(value).lower()
+        elif kind == "find_template" and name in {
+            "grayscale", "click", "random_area", "key_press", "press_time",
+            "timeout", "threshold", "refresh_rate",
+        }:
+            data[name] = value
+
+    def _refresh_action_rows(self, rows: list[int]) -> None:
+        table = self.ui.tableWidget
+        was_blocked = table.blockSignals(True)
+        try:
+            for row in rows:
+                if not 0 <= row < len(self.actions):
+                    continue
+                action = self.actions[row]
+                table.setItem(row, 0, QtWidgets.QTableWidgetItem(format_time(action["time"])))
+                table.setItem(row, 1, QtWidgets.QTableWidgetItem(action_summary(action)))
+        finally:
+            table.blockSignals(was_blocked)
+        self._update_macro_summary()
 
     def _set_visible_fields(self, visible: set[str]) -> None:
         for name, widget in self.fields.items():
@@ -213,8 +359,7 @@ class ActionEditorMixin:
                         widget.setCheckState(Qt.CheckState.PartiallyChecked)
                     else:
                         widget.setCheckState(
-                            Qt.CheckState.Checked if bool(value)
-                            else Qt.CheckState.Unchecked
+                            Qt.CheckState.Checked if bool(value) else Qt.CheckState.Unchecked
                         )
                 elif isinstance(widget, QSpinBox):
                     widget.setValue(int(value or 0))
@@ -223,24 +368,9 @@ class ActionEditorMixin:
                 elif isinstance(widget, QComboBox):
                     index = -1 if value is None else widget.findText(str(value))
                     widget.setCurrentIndex(index)
-            self._dirty_fields.clear()
+            self._history_fields_open.clear()
         finally:
             self._loading_properties = False
-
-    def _get_field_value(self, name: str) -> Any:
-        widget = self.inputs[name]
-        if isinstance(widget, QLineEdit):
-            text = widget.text().strip()
-            if name == "key_press":
-                return canonical_key_name(text) or None
-            return text
-        if isinstance(widget, QCheckBox):
-            return widget.isChecked()
-        if isinstance(widget, (QSpinBox, QDoubleSpinBox)):
-            return widget.value()
-        if isinstance(widget, QComboBox):
-            return widget.currentText()
-        return None
 
     def _browse_path(self, name: str) -> None:
         current = self.inputs[name].text().strip()
@@ -253,25 +383,21 @@ class ActionEditorMixin:
             )
         elif name == "path" and self._active_action_type == "find_template":
             path, _ = QFileDialog.getOpenFileName(
-                self,
-                "Select template image",
-                current,
+                self, "Select template image", current,
                 "Image files (*.png *.jpg *.jpeg *.bmp *.webp *.tif *.tiff);;All files (*)",
             )
         else:
             path, _ = QFileDialog.getOpenFileName(self, "Select file", current)
         if path:
             self.inputs[name].setText(path)
-            self._mark_dirty(name)
+            self._field_changed(name)
+            self._end_field_edit(name)
 
     def _action_type_changed(self, _index: int) -> None:
         if self._loading_properties:
             return
-        rows = sorted({index.row() for index in self.ui.tableWidget.selectedIndexes()})
+        rows = self._selected_rows()
         if rows:
-            # The type of an existing action is immutable in the property
-            # editor. Restore the selected action's type instead of letting
-            # the creation selector expose fields for a different action.
             selected_type = self.actions[rows[0]]["type"]
             selected_index = self.ui.box_actions.findData(selected_type)
             if selected_index >= 0:
@@ -289,70 +415,49 @@ class ActionEditorMixin:
         self._active_action_type = action_type
         self._update_path_label(action_type)
         self._set_visible_fields(self._field_rules[action_type])
-        self.apply_button.setEnabled(False)
+        values = self._default_field_values()
+        values["time"] = self._suggested_time()
+        self._set_field_values(values)
         self.ui.label_action_info.setText("New action")
-        self._set_field_values({
-            "time": self._suggested_time(),
-            "duration": 0.0,
-            "key": "",
-            "x": 0,
-            "y": 0,
-            "button": "left",
-            "delta": 120,
-            "path": "",
-            "volume": 1.0,
-            "text": "",
-            "macro_name": "",
-            "window_target": "",
-            "format": "png",
-            "grayscale": True,
-            "click": True,
-            "random_area": True,
-            "key_press": None,
-            "press_time": 0.05,
-            "timeout": 3.0,
-            "threshold": 0.8,
-            "refresh_rate": 0.05,
-        })
 
-    # --------------------------------------------------------------- macro
-    def load_macro_actions(self, selected_rows: list[int] | None = None) -> None:
-        table = self.ui.tableWidget
-        table.blockSignals(True)
-        table.setRowCount(len(self.actions))
-        for row, action in enumerate(self.actions):
-            time_item = QtWidgets.QTableWidgetItem(format_time(action["time"]))
-            action_item = QtWidgets.QTableWidgetItem(action_summary(action))
-            time_item.setFlags(time_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-            action_item.setFlags(action_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-            table.setItem(row, 0, time_item)
-            table.setItem(row, 1, action_item)
-        table.clearSelection()
-        if selected_rows is not None:
-            selection = table.selectionModel()
-            flags = (
-                QtCore.QItemSelectionModel.SelectionFlag.Select
-                | QtCore.QItemSelectionModel.SelectionFlag.Rows
-            )
-            for row in selected_rows:
-                if 0 <= row < len(self.actions):
-                    selection.select(table.model().index(row, 0), flags)
-        table.blockSignals(False)
-        if selected_rows is None:
-            self._editing_rows = []
+    # --------------------------------------------------------------- macro list
+    def _update_macro_summary(self) -> None:
         duration = max((action["time"] for action in self.actions), default=0.0)
         self.ui.label_macro_title.setText(f" [{len(self.actions)}] ({duration:.2f}s)")
+
+    def load_macro_actions(self, selected_rows: list[int] | None = None) -> None:
+        table = self.ui.tableWidget
+        was_blocked = table.blockSignals(True)
+        try:
+            table.setRowCount(len(self.actions))
+            for row, action in enumerate(self.actions):
+                time_item = QtWidgets.QTableWidgetItem(format_time(action["time"]))
+                action_item = QtWidgets.QTableWidgetItem(action_summary(action))
+                time_item.setFlags(time_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                action_item.setFlags(action_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                table.setItem(row, 0, time_item)
+                table.setItem(row, 1, action_item)
+            table.clearSelection()
+            if selected_rows is not None:
+                selection = table.selectionModel()
+                flags = (
+                    QtCore.QItemSelectionModel.SelectionFlag.Select
+                    | QtCore.QItemSelectionModel.SelectionFlag.Rows
+                )
+                for row in selected_rows:
+                    if 0 <= row < len(self.actions):
+                        selection.select(table.model().index(row, 0), flags)
+        finally:
+            table.blockSignals(was_blocked)
+        if selected_rows is None:
+            self._editing_rows = []
+        self._pending_time_value = None
+        self._update_macro_summary()
         self.show_properties()
 
     def append_live_actions(self, actions: list[dict[str, Any]]) -> None:
-        """Append a batch of newly captured actions without rebuilding the table.
-
-        The GUI controller batches listener events onto the Qt thread. This
-        keeps lossless mouse recording responsive while still showing the
-        growing action list during capture.
-        """
         table = self.ui.tableWidget
-        table.blockSignals(True)
+        was_blocked = table.blockSignals(True)
         try:
             for source in actions:
                 action = copy.deepcopy(source)
@@ -366,35 +471,32 @@ class ActionEditorMixin:
                 table.setItem(row, 0, time_item)
                 table.setItem(row, 1, action_item)
         finally:
-            table.blockSignals(False)
-
-        duration = max((action["time"] for action in self.actions), default=0.0)
-        self.ui.label_macro_title.setText(
-            f" [{len(self.actions)}] ({duration:.2f}s)"
-        )
+            table.blockSignals(was_blocked)
+        self._update_macro_summary()
 
     def show_properties(self) -> None:
         if self.state in {"playing", "starting_playback", "stopping_playback"}:
             return
-        rows = sorted({index.row() for index in self.ui.tableWidget.selectedIndexes()})
+        rows = self._selected_rows()
+        if (
+            self._pending_time_value is not None
+            and rows != self._editing_rows
+            and not self._committing_pending_time
+        ):
+            self._commit_pending_time(rows)
+            return
+
         self._editing_rows = rows
-        self._dirty_fields.clear()
+        self._history_fields_open.clear()
         if not rows:
             action_type = self.ui.box_actions.currentData() or "wait"
             self._active_action_type = action_type
             self._update_path_label(action_type)
             self.ui.label_action_info.setText("New action")
-            self.apply_button.setEnabled(False)
             self._set_visible_fields(self._field_rules[action_type])
-            self._set_field_values({
-                "time": self._suggested_time(), "duration": 0.0, "key": "",
-                "x": 0, "y": 0, "button": "left", "delta": 120, "path": "",
-                "volume": 1.0, "text": "", "macro_name": "",
-                "window_target": "", "format": "png",
-                "grayscale": True, "click": True, "random_area": True,
-                "key_press": None, "press_time": 0.05, "timeout": 3.0,
-                "threshold": 0.8, "refresh_rate": 0.05,
-            })
+            values = self._default_field_values()
+            values["time"] = self._suggested_time()
+            self._set_field_values(values)
             return
 
         selected = [self.actions[row] for row in rows if row < len(self.actions)]
@@ -404,36 +506,28 @@ class ActionEditorMixin:
         action_type = selected[0]["type"]
         self._active_action_type = action_type
         self._update_path_label(action_type)
-        self._loading_properties = True
-        try:
-            index = self.ui.box_actions.findData(action_type)
-            if index >= 0:
+        index = self.ui.box_actions.findData(action_type)
+        if index >= 0 and self.ui.box_actions.currentIndex() != index:
+            self._loading_properties = True
+            try:
                 self.ui.box_actions.setCurrentIndex(index)
-            self.ui.label_action_info.setText(
-                f"Step #{rows[0] + 1}" if len(rows) == 1 else f"{len(rows)} actions selected"
-            )
-            allowed = self._field_rules.get(action_type, {"time"})
-            if action_type not in self._field_rules:
-                self.ui.label_action_info.setText(
-                    f"Step #{rows[0] + 1} — unsupported action (time only)"
-                )
-            if len(types) > 1:
-                allowed = {"time"}
-                self.ui.label_action_info.setText(
-                    f"{len(rows)} mixed actions selected (time only)"
-                )
-            self._set_visible_fields(allowed)
-            values = self._action_to_fields(selected[0])
-            if len(selected) > 1:
-                for name in allowed:
-                    distinct = [self._action_to_fields(item).get(name) for item in selected]
-                    if any(value != distinct[0] for value in distinct[1:]):
-                        values[name] = None
-            self._set_field_values({name: values[name] for name in allowed if name in values})
-            self.apply_button.setEnabled(True)
-        finally:
-            self._loading_properties = False
-            self._dirty_fields.clear()
+            finally:
+                self._loading_properties = False
+        self.ui.label_action_info.setText(
+            f"Step #{rows[0] + 1}" if len(rows) == 1 else f"{len(rows)} actions selected"
+        )
+        allowed = self._field_rules.get(action_type, {"time"})
+        if len(types) > 1:
+            allowed = {"time"}
+            self.ui.label_action_info.setText(f"{len(rows)} mixed actions selected (time only)")
+        self._set_visible_fields(allowed)
+        values = self._action_to_fields(selected[0])
+        if len(selected) > 1:
+            for name in allowed:
+                distinct = [self._action_to_fields(item).get(name) for item in selected]
+                if any(value != distinct[0] for value in distinct[1:]):
+                    values[name] = None
+        self._set_field_values({name: values[name] for name in allowed if name in values})
 
     def _action_to_fields(self, action: dict[str, Any]) -> dict[str, Any]:
         kind = action["type"]
@@ -441,7 +535,7 @@ class ActionEditorMixin:
         values: dict[str, Any] = {"time": action["time"]}
         if kind == "wait":
             values["duration"] = data.get("duration", 0.0)
-        if kind in {"key_down", "key_up"}:
+        elif kind in {"key_down", "key_up"}:
             values["key"] = data.get("key", "")
         elif kind in {"mouse_move", "mouse_down", "mouse_up", "scroll"}:
             values["x"] = data.get("x", 0)
@@ -450,18 +544,22 @@ class ActionEditorMixin:
                 values["button"] = data.get("button", "left")
             if kind == "scroll":
                 values["delta"] = data.get("delta", 0)
-        elif kind in {"open_directory", "launch_file"}:
+        elif kind in {"open_directory", "launch_file", "run_script", "screenshot"}:
             values["path"] = data.get("path", "")
+            if kind == "screenshot":
+                values["format"] = data.get("format", "png")
         elif kind == "find_template":
-            values["path"] = data.get("path", "")
-            values["grayscale"] = data.get("grayscale", True)
-            values["click"] = data.get("click", True)
-            values["random_area"] = data.get("random_area", True)
-            values["key_press"] = data.get("key_press")
-            values["press_time"] = data.get("press_time", 0.05)
-            values["timeout"] = data.get("timeout", 3.0)
-            values["threshold"] = data.get("threshold", 0.8)
-            values["refresh_rate"] = data.get("refresh_rate", 0.05)
+            values.update({
+                "path": data.get("path", ""),
+                "grayscale": data.get("grayscale", True),
+                "click": data.get("click", True),
+                "random_area": data.get("random_area", True),
+                "key_press": data.get("key_press"),
+                "press_time": data.get("press_time", 0.05),
+                "timeout": data.get("timeout", 3.0),
+                "threshold": data.get("threshold", 0.8),
+                "refresh_rate": data.get("refresh_rate", 0.05),
+            })
         elif kind == "play_sound":
             values["path"] = data.get("path", "")
             values["volume"] = data.get("volume", 1.0)
@@ -469,70 +567,57 @@ class ActionEditorMixin:
             values["text"] = data.get("text", "")
         elif kind == "run_macro":
             values["macro_name"] = data.get("name", "")
-        elif kind == "run_script":
-            values["path"] = data.get("path", "")
         elif kind in {"activate_window", "close_window"}:
             values["window_target"] = data.get("target", "")
-        elif kind == "screenshot":
-            values["path"] = data.get("path", "")
-            values["format"] = data.get("format", "png")
         return values
 
     def _action_from_fields(self, action_type: str) -> dict[str, Any]:
-        data: dict[str, Any] = {}
+        data: dict[str, Any]
         if action_type == "wait":
-            data = {"duration": self._get_field_value("duration")}
+            data = {"duration": self._field_value("duration")}
         elif action_type in {"key_down", "key_up"}:
-            data = {"key": canonical_key_name(self._get_field_value("key"))}
+            data = {"key": canonical_key_name(self._field_value("key"))}
         elif action_type == "mouse_move":
-            data = {"x": self._get_field_value("x"), "y": self._get_field_value("y")}
+            data = {"x": self._field_value("x"), "y": self._field_value("y")}
         elif action_type in {"mouse_down", "mouse_up"}:
             data = {
-                "x": self._get_field_value("x"),
-                "y": self._get_field_value("y"),
-                "button": self._get_field_value("button"),
+                "x": self._field_value("x"), "y": self._field_value("y"),
+                "button": self._field_value("button"),
             }
         elif action_type == "scroll":
             data = {
-                "x": self._get_field_value("x"),
-                "y": self._get_field_value("y"),
-                "delta": self._get_field_value("delta"),
+                "x": self._field_value("x"), "y": self._field_value("y"),
+                "delta": self._field_value("delta"),
             }
-        elif action_type in {"open_directory", "launch_file"}:
-            data = {"path": self._get_field_value("path")}
+        elif action_type in {"open_directory", "launch_file", "run_script"}:
+            data = {"path": self._field_value("path")}
         elif action_type == "find_template":
             data = {
-                "path": self._get_field_value("path"),
-                "grayscale": self._get_field_value("grayscale"),
-                "click": self._get_field_value("click"),
-                "random_area": self._get_field_value("random_area"),
-                "key_press": self._get_field_value("key_press"),
-                "press_time": self._get_field_value("press_time"),
-                "timeout": self._get_field_value("timeout"),
-                "threshold": self._get_field_value("threshold"),
-                "refresh_rate": self._get_field_value("refresh_rate"),
+                "path": self._field_value("path"),
+                "grayscale": self._field_value("grayscale"),
+                "click": self._field_value("click"),
+                "random_area": self._field_value("random_area"),
+                "key_press": self._field_value("key_press"),
+                "press_time": self._field_value("press_time"),
+                "timeout": self._field_value("timeout"),
+                "threshold": self._field_value("threshold"),
+                "refresh_rate": self._field_value("refresh_rate"),
             }
         elif action_type == "play_sound":
-            data = {
-                "path": self._get_field_value("path"),
-                "volume": self._get_field_value("volume"),
-            }
+            data = {"path": self._field_value("path"), "volume": self._field_value("volume")}
         elif action_type == "win_notification":
-            data = {"text": self._get_field_value("text")}
+            data = {"text": self._field_value("text")}
         elif action_type == "run_macro":
-            data = {"name": self._get_field_value("macro_name")}
-        elif action_type == "run_script":
-            data = {"path": self._get_field_value("path")}
+            data = {"name": self._field_value("macro_name")}
         elif action_type in {"activate_window", "close_window"}:
-            data = {"target": self._get_field_value("window_target")}
+            data = {"target": self._field_value("window_target")}
         elif action_type == "screenshot":
-            data = {
-                "path": self._get_field_value("path"),
-                "format": self._get_field_value("format"),
-            }
+            data = {"path": self._field_value("path"), "format": self._field_value("format")}
+        else:
+            data = {}
         return validate_action({
             "type": action_type,
-            "time": self._get_field_value("time"),
+            "time": self._field_value("time"),
             "data": data,
         })
 
@@ -542,88 +627,164 @@ class ActionEditorMixin:
             return
         try:
             action = self._action_from_fields(action_type)
-            insert_at = max(self._editing_rows) + 1 if self._editing_rows else len(self.actions)
-            self.actions.insert(insert_at, action)
-            self.load_macro_actions([insert_at])
+            self._commit_pending_time(self._selected_rows())
+            self._push_history()
+            self.actions.append(action)
+            inserted_id = id(action)
+            self.actions = [
+                item for _index, item in sorted(
+                    enumerate(self.actions),
+                    key=lambda pair: (float(pair[1]["time"]), pair[0]),
+                )
+            ]
+            selected = next(
+                index for index, item in enumerate(self.actions)
+                if id(item) == inserted_id
+            )
+            self.load_macro_actions([selected])
         except Exception as exc:
             self._show_error(f"Cannot add action: {exc}")
 
-    def apply_selected_actions(self) -> None:
-        if not self._editing_rows or not self._dirty_fields:
+    def _commit_pending_time(self, next_selected_rows: list[int] | None = None) -> None:
+        if self._pending_time_value is None or self._committing_pending_time:
             return
-        updated_rows = []
-        for row in self._editing_rows:
-            if not 0 <= row < len(self.actions):
-                continue
-            action = copy.deepcopy(self.actions[row])
-            data = action.get("data", {})
-            kind = action["type"]
-            if kind in self._field_rules and not isinstance(data, dict):
-                self._show_error(f"Cannot update selected action: {kind} data is not an object")
-                return
-            try:
-                if "time" in self._dirty_fields:
-                    action["time"] = float(self._get_field_value("time"))
-                if kind == "wait" and "duration" in self._dirty_fields:
-                    data["duration"] = float(self._get_field_value("duration"))
-                if kind in {"key_down", "key_up"} and "key" in self._dirty_fields:
-                    data["key"] = canonical_key_name(self._get_field_value("key"))
-                if kind in {"mouse_move", "mouse_down", "mouse_up", "scroll"}:
-                    for field in ("x", "y"):
-                        if field in self._dirty_fields:
-                            data[field] = self._get_field_value(field)
-                    if kind in {"mouse_down", "mouse_up"} and "button" in self._dirty_fields:
-                        data["button"] = self._get_field_value("button")
-                    if kind == "scroll" and "delta" in self._dirty_fields:
-                        data["delta"] = self._get_field_value("delta")
-                if kind in {"open_directory", "launch_file", "play_sound", "find_template", "run_script", "screenshot"}:
-                    if "path" in self._dirty_fields:
-                        data["path"] = self._get_field_value("path")
-                    if kind == "play_sound" and "volume" in self._dirty_fields:
-                        data["volume"] = self._get_field_value("volume")
-                    if kind == "screenshot" and "format" in self._dirty_fields:
-                        data["format"] = self._get_field_value("format")
-                    if kind == "find_template":
-                        for field_name in (
-                            "grayscale", "click", "random_area", "key_press", "press_time",
-                            "timeout", "threshold", "refresh_rate",
-                        ):
-                            if field_name in self._dirty_fields:
-                                data[field_name] = self._get_field_value(field_name)
-                if kind == "win_notification" and "text" in self._dirty_fields:
-                    data["text"] = self._get_field_value("text")
-                if kind == "run_macro" and "macro_name" in self._dirty_fields:
-                    data["name"] = self._get_field_value("macro_name")
-                if kind in {"activate_window", "close_window"} and "window_target" in self._dirty_fields:
-                    data["target"] = self._get_field_value("window_target")
-                action["data"] = data
-                updated_rows.append((row, validate_action(action)))
-            except Exception as exc:
-                self._show_error(f"Cannot update selected action: {exc}")
-                return
-        for row, updated_action in updated_rows:
-            self.actions[row] = updated_action
-        self._dirty_fields.clear()
-        self.load_macro_actions([row for row, _action in updated_rows])
+        old_rows = [row for row in self._editing_rows if 0 <= row < len(self.actions)]
+        requested = self._pending_time_value
+        self._pending_time_value = None
+        if not old_rows:
+            return
+
+        selected_refs = []
+        for row in (next_selected_rows or []):
+            if 0 <= row < len(self.actions):
+                selected_refs.append(self.actions[row])
+        self._push_history()
+        first_time = float(self.actions[old_rows[0]]["time"])
+        offset = requested - first_time
+        for row in old_rows:
+            self.actions[row]["time"] = max(0.0, float(self.actions[row]["time"]) + offset)
+        self.actions = [
+            action for _index, action in sorted(
+                enumerate(self.actions), key=lambda pair: (float(pair[1]["time"]), pair[0])
+            )
+        ]
+        selected_ids = {id(action) for action in selected_refs}
+        new_rows = [index for index, action in enumerate(self.actions) if id(action) in selected_ids]
+        self._committing_pending_time = True
+        try:
+            self.load_macro_actions(new_rows if new_rows else None)
+        finally:
+            self._committing_pending_time = False
 
     def remove_action(self) -> None:
-        rows = sorted(
-            {index.row() for index in self.ui.tableWidget.selectedIndexes()},
-            reverse=True,
-        )
+        self._commit_pending_time(self._selected_rows())
+        rows = self._selected_rows()
         if not rows:
             return
-        for row in rows:
+        self._push_history()
+        for row in reversed(rows):
             if 0 <= row < len(self.actions):
                 self.actions.pop(row)
-        self._editing_rows = []
         self.load_macro_actions()
 
+    def undo_action_edit(self) -> None:
+        if self._pending_time_value is not None:
+            self._commit_pending_time(self._selected_rows())
+        restored = self.action_history.undo(self.actions)
+        if restored is not None:
+            self.actions = restored
+            self.load_macro_actions()
+
+    def redo_action_edit(self) -> None:
+        restored = self.action_history.redo(self.actions)
+        if restored is not None:
+            self.actions = restored
+            self.load_macro_actions()
+
+    def copy_selected_actions(self) -> None:
+        self._commit_pending_time(self._selected_rows())
+        rows = self._selected_rows()
+        if not rows:
+            return
+        payload = [self.actions[row] for row in rows if 0 <= row < len(self.actions)]
+        QtGui.QGuiApplication.clipboard().setText(
+            json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+        )
+
+    def paste_actions(self) -> None:
+        text = QtGui.QGuiApplication.clipboard().text()
+        try:
+            parsed = json.loads(text)
+            source = parsed if isinstance(parsed, list) else [parsed]
+            pasted = validate_macro(source)
+            if not pasted:
+                return
+        except Exception:
+            return
+
+        self._commit_pending_time(self._selected_rows())
+        rows = self._selected_rows()
+        insert_at = max(rows) + 1 if rows else len(self.actions)
+        dtd = float(self.settings.get("default_time_difference", 0.1))
+        original_first = float(pasted[0]["time"])
+        desired_first = (
+            float(self.actions[insert_at - 1]["time"]) + dtd
+            if insert_at > 0 else original_first
+        )
+        offset = desired_first - original_first
+        for action in pasted:
+            action["time"] = max(0.0, float(action["time"]) + offset)
+
+        self._push_history()
+        inserted_ids = {id(action) for action in pasted}
+        self.actions[insert_at:insert_at] = pasted
+        self.actions = [
+            action for _index, action in sorted(
+                enumerate(self.actions), key=lambda pair: (float(pair[1]["time"]), pair[0])
+            )
+        ]
+        selected = [index for index, action in enumerate(self.actions) if id(action) in inserted_ids]
+        self.load_macro_actions(selected)
+
     def _suggested_time(self) -> float:
+        dtd = float(self.settings.get("default_time_difference", 0.1))
         if self._editing_rows:
-            return self.actions[max(self._editing_rows)]["time"]
+            return max(self.actions[row]["time"] for row in self._editing_rows) + dtd
         if self.actions:
-            return max(action["time"] for action in self.actions) + 0.01
+            return max(action["time"] for action in self.actions) + dtd
         return 0.0
 
-    # ------------------------------------------------------ recording/playback
+    def eventFilter(self, watched, event) -> bool:
+        table = getattr(getattr(self, "ui", None), "tableWidget", None)
+        if watched is table:
+            event_type = event.type()
+            if event_type in {QtCore.QEvent.Type.DragEnter, QtCore.QEvent.Type.DragMove}:
+                if event.source() is table:
+                    event.acceptProposedAction()
+                    return True
+            elif event_type == QtCore.QEvent.Type.Drop and event.source() is table:
+                self._commit_pending_time(self._selected_rows())
+                source_rows = self._selected_rows()
+                if not source_rows:
+                    event.ignore()
+                    return True
+                point = event.position().toPoint()
+                destination_row = table.rowAt(point.y())
+                if destination_row < 0:
+                    insertion_index = len(self.actions)
+                else:
+                    rect = table.visualRect(table.model().index(destination_row, 0))
+                    insertion_index = destination_row + (1 if point.y() >= rect.center().y() else 0)
+                result = reorder_action_block(
+                    self.actions,
+                    source_rows,
+                    insertion_index,
+                    float(self.settings.get("default_time_difference", 0.1)),
+                )
+                if result.actions != self.actions:
+                    self._push_history()
+                    self.actions = result.actions
+                    self.load_macro_actions(result.selected_rows)
+                event.acceptProposedAction()
+                return True
+        return super().eventFilter(watched, event)

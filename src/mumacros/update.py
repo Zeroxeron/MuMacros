@@ -11,6 +11,7 @@ import json
 import os
 import re
 import tempfile
+import ssl
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -262,9 +263,7 @@ class GitHubUpdateClient:
         written = 0
         try:
             request = self._request(asset.download_url, binary=True)
-            with os.fdopen(fd, "wb") as output, urllib.request.urlopen(
-                request, timeout=self.config.request_timeout
-            ) as response:
+            with os.fdopen(fd, "wb") as output, self._urlopen(request) as response:
                 content_length = response.headers.get("Content-Length")
                 if content_length:
                     try:
@@ -311,7 +310,7 @@ class GitHubUpdateClient:
             return None
         try:
             request = self._request(manifest.download_url)
-            with urllib.request.urlopen(request, timeout=self.config.request_timeout) as response:
+            with self._urlopen(request) as response:
                 raw = response.read(1024 * 1024 + 1)
             if len(raw) > 1024 * 1024:
                 return None
@@ -329,7 +328,7 @@ class GitHubUpdateClient:
     def _read_json(self, url: str) -> Any:
         request = self._request(url)
         try:
-            with urllib.request.urlopen(request, timeout=self.config.request_timeout) as response:
+            with self._urlopen(request) as response:
                 payload = response.read(4 * 1024 * 1024 + 1)
             if len(payload) > 4 * 1024 * 1024:
                 raise UpdateError("GitHub release response is unexpectedly large")
@@ -348,6 +347,25 @@ class GitHubUpdateClient:
             raise UpdateError(f"Unable to reach GitHub: {exc}") from exc
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise UpdateError("GitHub returned invalid JSON.") from exc
+
+    def _urlopen(self, request: urllib.request.Request):
+        """Open HTTPS requests with a portable, bundled CA trust store.
+
+        Frozen Windows builds cannot reliably discover the host's Python CA
+        bundle. ``certifi`` provides a predictable Mozilla CA bundle while
+        retaining normal certificate and hostname verification.
+        """
+        try:
+            import certifi
+            ca_bundle = os.environ.get("SSL_CERT_FILE") or certifi.where()
+            context = ssl.create_default_context(cafile=ca_bundle)
+        except ImportError:
+            context = ssl.create_default_context()
+        return urllib.request.urlopen(
+            request,
+            timeout=self.config.request_timeout,
+            context=context,
+        )
 
     @staticmethod
     def _request(url: str, binary: bool = False) -> urllib.request.Request:

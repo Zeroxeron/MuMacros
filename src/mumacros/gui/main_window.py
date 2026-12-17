@@ -36,7 +36,6 @@ LOGGER = logging.getLogger("mumacros")
 class AppSignals(QObject):
     record_requested = Signal(bool)
     playback_requested = Signal(bool)
-    rebind_requested = Signal(str, str)
     playback_row = Signal(int)
     playback_status = Signal(str)
     playback_finished = Signal(object)
@@ -83,7 +82,6 @@ class MuMacrosWindow(ActionEditorMixin, QtWidgets.QMainWindow):
         self.signals = AppSignals()
         self.signals.record_requested.connect(self._request_recording)
         self.signals.playback_requested.connect(self._request_playback)
-        self.signals.rebind_requested.connect(self._apply_rebind)
         self.signals.playback_row.connect(self._select_playback_row)
         self.signals.playback_status.connect(self.ui.label_status.setText)
         self.signals.playback_finished.connect(self._playback_finished)
@@ -103,14 +101,21 @@ class MuMacrosWindow(ActionEditorMixin, QtWidgets.QMainWindow):
         self._listener_watchdog.start()
 
         self.settings_dialog = SettingsDialog(
-            self.settings, self._save_settings, self._begin_keybind,
+            self.settings,
+            self._save_settings,
+            self._begin_keybind,
             self._check_for_updates,
+            on_rebind_complete=self._apply_rebind,
         )
         self.target_dialog = TargetDialog(
             self.settings, self._target_selected
         )
 
         self._setup_actions_ui()
+        self._setup_action_shortcuts()
+        self._application = QtWidgets.QApplication.instance()
+        if self._application is not None:
+            self._application.installEventFilter(self)
         self._connect_ui()
         self._load_settings_into_ui()
         self._load_current_macro()
@@ -136,6 +141,25 @@ class MuMacrosWindow(ActionEditorMixin, QtWidgets.QMainWindow):
         self.ui.btn_keyboard.toggled.connect(self._keyboard_capture_toggled)
         self.ui.tableWidget.itemSelectionChanged.connect(self.show_properties)
         self.ui.box_actions.currentIndexChanged.connect(self._action_type_changed)
+
+    def _setup_action_shortcuts(self) -> None:
+        """Bind common editing shortcuts to the action list and editor."""
+        table = self.ui.tableWidget
+        self._action_shortcuts = []
+        bindings = (
+            (QtGui.QKeySequence.StandardKey.Copy, self.copy_selected_actions, table),
+            (QtGui.QKeySequence.StandardKey.Paste, self.paste_actions, table),
+            (QtGui.QKeySequence(QtCore.Qt.Key.Key_Delete), self.remove_action, table),
+            (QtGui.QKeySequence.StandardKey.Undo, self.undo_action_edit, table),
+            (QtGui.QKeySequence.StandardKey.Redo, self.redo_action_edit, table),
+        )
+        for sequence, callback, parent in bindings:
+            shortcut = QtGui.QShortcut(sequence, parent)
+            shortcut.setContext(
+                QtCore.Qt.ShortcutContext.WidgetShortcut
+            )
+            shortcut.activated.connect(callback)
+            self._action_shortcuts.append(shortcut)
 
     def _load_settings_into_ui(self) -> None:
         self.ui.le_macro.setText(self.settings["current_macro"])
@@ -165,11 +189,13 @@ class MuMacrosWindow(ActionEditorMixin, QtWidgets.QMainWindow):
         self.load_macro_actions()
 
     def _macro_name_committed(self) -> None:
+        self._commit_pending_time(self._selected_rows())
         name = self.ui.le_macro.text().strip()
         try:
             clean = self.repository.validate_name(name)
             self.settings["current_macro"] = clean
             self.actions = self.repository.load(clean, self.settings["macro_saving_mode"])
+            self.action_history.clear()
             self._set_macro_name_valid(True)
             self.load_macro_actions()
             self._save_settings()
@@ -180,6 +206,7 @@ class MuMacrosWindow(ActionEditorMixin, QtWidgets.QMainWindow):
             self._set_macro_name_valid(False)
 
     def save_macro(self) -> None:
+        self._commit_pending_time(self._selected_rows())
         try:
             name = self.repository.validate_name(self.ui.le_macro.text())
             path = self.repository.save(
@@ -193,7 +220,11 @@ class MuMacrosWindow(ActionEditorMixin, QtWidgets.QMainWindow):
             self._show_error(f"Unable to save macro: {exc}")
 
     def new_macro(self) -> None:
+        self._commit_pending_time(self._selected_rows())
+        if self.actions:
+            self._push_history()
         self.actions = []
+        self.action_history.clear()
         self.ui.le_macro.setText("new_macro")
         self.settings["current_macro"] = "new_macro"
         self._set_macro_name_valid(True)
@@ -201,6 +232,9 @@ class MuMacrosWindow(ActionEditorMixin, QtWidgets.QMainWindow):
         self._save_settings()
 
     def clear_macro(self) -> None:
+        self._commit_pending_time(self._selected_rows())
+        if self.actions:
+            self._push_history()
         self.actions = []
         self.load_macro_actions()
 
@@ -231,12 +265,14 @@ class MuMacrosWindow(ActionEditorMixin, QtWidgets.QMainWindow):
         self._request_recording(bool(checked))
 
     def _request_recording(self, start: bool) -> None:
+        if start:
+            self._commit_pending_time(self._selected_rows())
         prestarted = False
         with self._state_lock:
             if start:
-                # The global hotkey path starts the recorder in the hook
-                # callback itself, so keystrokes immediately following the
-                # hotkey are not lost while Qt dispatches this UI update.
+                # An empty-list hotkey start is prestarted in the listener to
+                # avoid losing the first events. Existing actions require a
+                # GUI confirmation, so that path is started on the GUI thread.
                 prestarted = self.state == "recording" and self.recorder.active
                 if not prestarted and self.state not in {"idle", "starting_record"}:
                     self.ui.btn_record.setChecked(self.state == "recording")
@@ -248,13 +284,30 @@ class MuMacrosWindow(ActionEditorMixin, QtWidgets.QMainWindow):
                     self.ui.btn_record.setChecked(False)
                     return
                 self.state = "stopping_record"
+
         if start:
+            if not prestarted and self.actions:
+                answer = QMessageBox.question(
+                    self,
+                    "Replace current action list?",
+                    "Recording will replace the current action list. Continue?",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
+                if answer != QMessageBox.StandardButton.Yes:
+                    with self._state_lock:
+                        self.state = "idle"
+                    self.ui.btn_record.setChecked(False)
+                    self.ui.label_status.setText("Recording cancelled")
+                    return
+
             try:
+                if not prestarted:
+                    self._push_history() if self.actions else None
+                    self.recorder.start(self.settings["input_sampling"])
+                    with self._pending_live_lock:
+                        self._pending_live_actions.clear()
                 with self._state_lock:
-                    if not prestarted:
-                        self.recorder.start(self.settings["input_sampling"])
-                        with self._pending_live_lock:
-                            self._pending_live_actions.clear()
                     self.actions = []
                     self.state = "recording"
                     self._ui_recording_ready = True
@@ -282,6 +335,8 @@ class MuMacrosWindow(ActionEditorMixin, QtWidgets.QMainWindow):
         self._request_playback(bool(checked))
 
     def _request_playback(self, start: bool) -> None:
+        if start:
+            self._commit_pending_time(self._selected_rows())
         if not start:
             if self._stop_event is not None:
                 self._stop_event.set()
@@ -396,7 +451,7 @@ class MuMacrosWindow(ActionEditorMixin, QtWidgets.QMainWindow):
         return capture_target
 
     def _create_input_backend(self):
-        sender = self.settings.get("input_sender", "pydirectinput")
+        sender = self.settings.get("input_sender", "direct")
 
         # Always inject real desktop input. Window-message simulation is ignored
         # by many applications, so a selected target is foregrounded first and
@@ -407,9 +462,9 @@ class MuMacrosWindow(ActionEditorMixin, QtWidgets.QMainWindow):
                 raise RuntimeError("Select a target window before using window mode.")
             focus_window(int(target["hwnd"]))
 
-        if sender == "pydirectinput":
+        if sender == "direct":
             return PyDirectInputBackend()
-        if sender == "pynput":
+        if sender == "simple":
             return PynputBackend()
         raise RuntimeError(f"Unsupported input sender: {sender!r}")
 
@@ -567,12 +622,15 @@ class MuMacrosWindow(ActionEditorMixin, QtWidgets.QMainWindow):
         with self._state_lock:
             state = self.state
             if state == "keybinding":
-                target = self._binding_target or "capture"
-                self.state = "idle"
-                self.signals.rebind_requested.emit(target, key_name)
+                # SettingsDialog captures the focused Qt key event and returns
+                # it through _apply_rebind. Ignore the parallel global hook.
                 return
             if state == "idle":
                 if key_name == self.settings["key_capture"]:
+                    if self.actions:
+                        self.state = "starting_record"
+                        self.signals.record_requested.emit(True)
+                        return
                     try:
                         self.recorder.start(self.settings["input_sampling"])
                         with self._pending_live_lock:
@@ -638,11 +696,11 @@ class MuMacrosWindow(ActionEditorMixin, QtWidgets.QMainWindow):
                 }))
 
     # --------------------------------------------------------------- settings
-    def _begin_keybind(self, kind: str) -> None:
+    def _begin_keybind(self, kind: str) -> bool:
         with self._state_lock:
             if self.state not in {"idle", "keybinding"}:
                 self._show_error("Stop recording or playback before rebinding a key.")
-                return
+                return False
             self.state = "keybinding"
             self._binding_target = kind
         button = (
@@ -652,10 +710,17 @@ class MuMacrosWindow(ActionEditorMixin, QtWidgets.QMainWindow):
         )
         button.setText("Press a key…")
         self.settings_dialog.dialog.activateWindow()
+        return True
 
-    def _apply_rebind(self, kind: str, key: str) -> None:
-        self._binding_target = None
-        self.settings_dialog.set_key(kind, key)
+    def _apply_rebind(self, kind: str, key: str | None) -> None:
+        with self._state_lock:
+            if self.state == "keybinding":
+                self.state = "idle"
+            self._binding_target = None
+        if key:
+            self.settings_dialog.set_key(kind, key)
+        else:
+            self.settings_dialog.refresh()
 
     def _save_settings(self) -> None:
         try:
@@ -850,8 +915,28 @@ class MuMacrosWindow(ActionEditorMixin, QtWidgets.QMainWindow):
         )
         box.exec()
 
+    def eventFilter(self, watched, event) -> bool:
+        """Route Ctrl+Z/Ctrl+Y to action history while editing action fields."""
+        if event.type() == QtCore.QEvent.Type.KeyPress:
+            focus = QtWidgets.QApplication.focusWidget()
+            in_action_properties = any(
+                field is focus or field.isAncestorOf(focus)
+                for field in getattr(self, "fields", {}).values()
+                if focus is not None
+            )
+            if in_action_properties and event.modifiers() & QtCore.Qt.KeyboardModifier.ControlModifier:
+                if event.key() == QtCore.Qt.Key.Key_Z:
+                    self.undo_action_edit()
+                    return True
+                if event.key() == QtCore.Qt.Key.Key_Y:
+                    self.redo_action_edit()
+                    return True
+        return super().eventFilter(watched, event)
+
     def closeEvent(self, event: QtGui.QCloseEvent) -> None:
         self._closing = True
+        if self._application is not None:
+            self._application.removeEventFilter(self)
         self._live_update_timer.stop()
         self._listener_watchdog.stop()
         if self._stop_event is not None:

@@ -7,19 +7,19 @@
     <x>0</x>
     <y>0</y>
     <width>313</width>
-    <height>325</height>
+    <height>345</height>
    </rect>
   </property>
   <property name="sizePolicy">
-   <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+   <sizepolicy hsizetype="Minimum" vsizetype="Minimum">
     <horstretch>0</horstretch>
     <verstretch>0</verstretch>
    </sizepolicy>
   </property>
   <property name="maximumSize">
    <size>
-    <width>313</width>
-    <height>325</height>
+    <width>320</width>
+    <height>500</height>
    </size>
   </property>
   <property name="windowTitle">
@@ -62,10 +62,13 @@ font-family: Deledda Open;</string>
        </property>
        <property name="styleSheet">
         <string notr="true">color: rgba(195, 195, 195,255);
-color-background: rgba(0, 0, 0, 0);</string>
+background: rgba(0, 0, 0, 0);</string>
        </property>
        <property name="text">
         <string>Keybinds</string>
+       </property>
+       <property name="alignment">
+        <set>Qt::AlignmentFlag::AlignCenter</set>
        </property>
       </widget>
      </item>
@@ -96,7 +99,7 @@ color-background: rgba(0, 0, 0, 0);</string>
        </property>
        <property name="styleSheet">
         <string notr="true">color: rgba(255, 255, 255,255);
-color-background: rgba(0, 0, 0, 0);</string>
+background: rgba(0, 0, 0, 0);</string>
        </property>
        <property name="text">
         <string>Toggle Capture</string>
@@ -113,7 +116,7 @@ color-background: rgba(0, 0, 0, 0);</string>
        </property>
        <property name="styleSheet">
         <string notr="true">color: rgba(255, 255, 255,255);
-color-background: rgba(0, 0, 0, 0);</string>
+background: rgba(0, 0, 0, 0);</string>
        </property>
        <property name="text">
         <string>Toggle Macro</string>
@@ -130,7 +133,7 @@ color-background: rgba(0, 0, 0, 0);</string>
        </property>
        <property name="minimumSize">
         <size>
-         <width>70</width>
+         <width>120</width>
          <height>0</height>
         </size>
        </property>
@@ -192,7 +195,7 @@ border: 2px solid rgba(255, 255, 255, 30);
        </property>
        <property name="minimumSize">
         <size>
-         <width>70</width>
+         <width>120</width>
          <height>0</height>
         </size>
        </property>
@@ -271,7 +274,7 @@ border: 2px solid rgba(255, 255, 255, 30);
        </property>
        <property name="styleSheet">
         <string notr="true">color: rgba(195, 195, 195,255);
-color-background: rgba(0, 0, 0, 0);</string>
+background: rgba(0, 0, 0, 0);</string>
        </property>
        <property name="text">
         <string>Advanced</string>
@@ -295,107 +298,24 @@ color-background: rgba(0, 0, 0, 0);</string>
    </item>
    <item>
     <layout class="QGridLayout" name="gridLayout_2">
-     <item row="0" column="1">
-      <widget class="QRadioButton" name="o_update_live">
-       <property name="text">
-        <string>RadioButton</string>
-       </property>
-       <property name="checked">
-        <bool>true</bool>
-       </property>
-      </widget>
-     </item>
-     <item row="3" column="0">
-      <widget class="QLabel" name="label_input_mouse_sampling">
-       <property name="font">
-        <font>
-         <family>Deledda Open</family>
-         <pointsize>16</pointsize>
-        </font>
-       </property>
-       <property name="styleSheet">
-        <string notr="true">color: rgba(255, 255, 255,255);
-color-background: rgba(0, 0, 0, 0);</string>
-       </property>
-       <property name="text">
-        <string>Mouse sampling</string>
-       </property>
-      </widget>
-     </item>
-     <item row="3" column="1">
-      <widget class="QComboBox" name="box_mouse_sampling">
-       <property name="minimumSize">
-        <size>
-         <width>140</width>
-         <height>0</height>
-        </size>
-       </property>
-       <property name="styleSheet">
-        <string notr="true">QComboBox {
-background-color: rgba(255, 255, 255,90);
-border-radius: 8px;
-border: 2px solid rgba(232, 234, 237, 255);
-color: rgba(232, 234, 237, 255);
-font-size: 20px;
-}
-
-QComboBox:hover {
-background-color: rgba(255, 255, 212,100);
-}
-
-QComboBox:pressed {
-background-color: rgba(255, 255, 255,140);
-}
-
-/* Input Text */
-QComboBox:editable {
-color: rgba(232, 234, 237, 255);
-background-color: rgba(255, 255, 255,90);
-border-radius: 8px;
-}
-
-/* Items List */
-QListView{
-color: rgba(232, 234, 237, 255);
-border-radius: 8px;
-border: 2px solid rgba(111, 111, 111, 255);
-background-color: rgba(255, 255, 255,90);
-}
-
-/* Arrow Zone */
-QComboBox::drop-down{
-background-color:   rgba(255, 255, 255,100);
-border-radius: 8px;
-}
-
-QListView::item:hover{
-background-color:   rgba(255, 255, 212,100);
-border-radius: 8px;
-}</string>
-       </property>
-       <item>
-        <property name="text">
-         <string>all</string>
-        </property>
-       </item>
-       <item>
-        <property name="text">
-         <string>balanced</string>
-        </property>
-       </item>
-       <item>
-        <property name="text">
-         <string>reduced</string>
-        </property>
-       </item>
-      </widget>
-     </item>
      <item row="1" column="1">
       <widget class="QComboBox" name="box_save_format">
+       <property name="sizePolicy">
+        <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+         <horstretch>0</horstretch>
+         <verstretch>0</verstretch>
+        </sizepolicy>
+       </property>
        <property name="minimumSize">
         <size>
-         <width>140</width>
+         <width>120</width>
          <height>0</height>
+        </size>
+       </property>
+       <property name="maximumSize">
+        <size>
+         <width>120</width>
+         <height>16777215</height>
         </size>
        </property>
        <property name="styleSheet">
@@ -404,7 +324,7 @@ background-color: rgba(255, 255, 255,90);
 border-radius: 8px;
 border: 2px solid rgba(232, 234, 237, 255);
 color: rgba(232, 234, 237, 255);
-font-size: 20px;
+font-size: 16px;
 }
 
 QComboBox:hover {
@@ -468,53 +388,31 @@ border-radius: 8px;
        </property>
        <property name="styleSheet">
         <string notr="true">color: rgba(255, 255, 255,255);
-color-background: rgba(0, 0, 0, 0);</string>
+background: rgba(0, 0, 0, 0);</string>
        </property>
        <property name="text">
         <string>Save format</string>
        </property>
       </widget>
      </item>
-     <item row="0" column="0">
-      <widget class="QLabel" name="label_settings_upd_live">
-       <property name="font">
-        <font>
-         <family>Deledda Open</family>
-         <pointsize>16</pointsize>
-        </font>
+     <item row="3" column="1">
+      <widget class="QComboBox" name="box_mouse_sampling">
+       <property name="sizePolicy">
+        <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+         <horstretch>0</horstretch>
+         <verstretch>0</verstretch>
+        </sizepolicy>
        </property>
-       <property name="styleSheet">
-        <string notr="true">color: rgba(255, 255, 255,255);
-color-background: rgba(0, 0, 0, 0);</string>
-       </property>
-       <property name="text">
-        <string>Update live</string>
-       </property>
-      </widget>
-     </item>
-     <item row="4" column="0">
-      <widget class="QLabel" name="label_input_sender">
-       <property name="font">
-        <font>
-         <family>Deledda Open</family>
-         <pointsize>16</pointsize>
-        </font>
-       </property>
-       <property name="styleSheet">
-        <string notr="true">color: rgba(255, 255, 255,255);
-color-background: rgba(0, 0, 0, 0);</string>
-       </property>
-       <property name="text">
-        <string>Input sender</string>
-       </property>
-      </widget>
-     </item>
-     <item row="4" column="1">
-      <widget class="QComboBox" name="box_input_sender">
        <property name="minimumSize">
         <size>
-         <width>140</width>
+         <width>120</width>
          <height>0</height>
+        </size>
+       </property>
+       <property name="maximumSize">
+        <size>
+         <width>120</width>
+         <height>16777215</height>
         </size>
        </property>
        <property name="styleSheet">
@@ -523,7 +421,7 @@ background-color: rgba(255, 255, 255,90);
 border-radius: 8px;
 border: 2px solid rgba(232, 234, 237, 255);
 color: rgba(232, 234, 237, 255);
-font-size: 20px;
+font-size: 16px;
 }
 
 QComboBox:hover {
@@ -562,29 +460,282 @@ border-radius: 8px;
        </property>
        <item>
         <property name="text">
-         <string>pynput</string>
+         <string>all</string>
+        </property>
+       </item>
+       <item>
+        <property name="text">
+         <string>balanced</string>
+        </property>
+       </item>
+       <item>
+        <property name="text">
+         <string>reduced</string>
+        </property>
+       </item>
+       <item>
+        <property name="text">
+         <string>clicks only</string>
         </property>
        </item>
       </widget>
      </item>
+     <item row="3" column="0">
+      <widget class="QLabel" name="label_input_mouse_sampling">
+       <property name="font">
+        <font>
+         <family>Deledda Open</family>
+         <pointsize>16</pointsize>
+        </font>
+       </property>
+       <property name="styleSheet">
+        <string notr="true">color: rgba(255, 255, 255,255);
+background: rgba(0, 0, 0, 0);</string>
+       </property>
+       <property name="text">
+        <string>Mouse sampling</string>
+       </property>
+      </widget>
+     </item>
+     <item row="4" column="0">
+      <widget class="QLabel" name="label_input_sender">
+       <property name="font">
+        <font>
+         <family>Deledda Open</family>
+         <pointsize>16</pointsize>
+        </font>
+       </property>
+       <property name="styleSheet">
+        <string notr="true">color: rgba(255, 255, 255,255);
+background: rgba(0, 0, 0, 0);</string>
+       </property>
+       <property name="text">
+        <string>Input sender</string>
+       </property>
+      </widget>
+     </item>
+     <item row="0" column="1">
+      <widget class="QPushButton" name="btn_toggle_upd_live">
+       <property name="sizePolicy">
+        <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+         <horstretch>0</horstretch>
+         <verstretch>0</verstretch>
+        </sizepolicy>
+       </property>
+       <property name="minimumSize">
+        <size>
+         <width>120</width>
+         <height>0</height>
+        </size>
+       </property>
+       <property name="maximumSize">
+        <size>
+         <width>120</width>
+         <height>16777215</height>
+        </size>
+       </property>
+       <property name="font">
+        <font>
+         <family>Deledda Open</family>
+         <pointsize>12</pointsize>
+        </font>
+       </property>
+       <property name="styleSheet">
+        <string notr="true">QPushButton {
+background-color: rgba(0, 255, 0,90);
+border-radius: 8px;
+border: 2px solid rgba(232, 234, 237, 255);
+color: rgba(232, 234, 237, 255);
+}
+
+QPushButton:hover {
+background-color: rgba(30, 255, 30,100);
+}
+
+QPushButton:pressed {
+background-color: rgba(0, 255, 0,140);
+}
+
+QPushButton:checked {
+background-color: rgba(0, 255, 0,120);
+}
+
+QPushButton:unchecked {
+background-color: rgba(255, 0, 0,120);
+}</string>
+       </property>
+       <property name="text">
+        <string>On</string>
+       </property>
+       <property name="checkable">
+        <bool>true</bool>
+       </property>
+       <property name="checked">
+        <bool>true</bool>
+       </property>
+      </widget>
+     </item>
+     <item row="0" column="0">
+      <widget class="QLabel" name="label_settings_upd_live">
+       <property name="font">
+        <font>
+         <family>Deledda Open</family>
+         <pointsize>16</pointsize>
+        </font>
+       </property>
+       <property name="styleSheet">
+        <string notr="true">color: rgba(255, 255, 255,255);
+background: rgba(0, 0, 0, 0);</string>
+       </property>
+       <property name="text">
+        <string>Update live</string>
+       </property>
+      </widget>
+     </item>
+     <item row="4" column="1">
+      <widget class="QComboBox" name="box_input_sender">
+       <property name="sizePolicy">
+        <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+         <horstretch>0</horstretch>
+         <verstretch>0</verstretch>
+        </sizepolicy>
+       </property>
+       <property name="minimumSize">
+        <size>
+         <width>120</width>
+         <height>0</height>
+        </size>
+       </property>
+       <property name="maximumSize">
+        <size>
+         <width>120</width>
+         <height>16777215</height>
+        </size>
+       </property>
+       <property name="styleSheet">
+        <string notr="true">QComboBox {
+background-color: rgba(255, 255, 255,90);
+border-radius: 8px;
+border: 2px solid rgba(232, 234, 237, 255);
+color: rgba(232, 234, 237, 255);
+font-size: 16px;
+}
+
+QComboBox:hover {
+background-color: rgba(255, 255, 212,100);
+}
+
+QComboBox:pressed {
+background-color: rgba(255, 255, 255,140);
+}
+
+/* Input Text */
+QComboBox:editable {
+color: rgba(232, 234, 237, 255);
+background-color: rgba(255, 255, 255,90);
+border-radius: 8px;
+}
+
+/* Items List */
+QListView{
+color: rgba(232, 234, 237, 255);
+border-radius: 8px;
+border: 2px solid rgba(111, 111, 111, 255);
+background-color: rgba(255, 255, 255,90);
+}
+
+/* Arrow Zone */
+QComboBox::drop-down{
+background-color:   rgba(255, 255, 255,100);
+border-radius: 8px;
+}
+
+QListView::item:hover{
+background-color:   rgba(255, 255, 212,100);
+border-radius: 8px;
+}</string>
+       </property>
+       <item>
+        <property name="text">
+         <string>direct</string>
+        </property>
+       </item>
+       <item>
+        <property name="text">
+         <string>simple</string>
+        </property>
+       </item>
+      </widget>
+     </item>
+     <item row="5" column="0">
+      <widget class="QLabel" name="label_default_t_delta">
+       <property name="font">
+        <font>
+         <family>Deledda Open</family>
+         <pointsize>16</pointsize>
+        </font>
+       </property>
+       <property name="styleSheet">
+        <string notr="true">color: rgba(255, 255, 255,255);
+background: rgba(0, 0, 0, 0);</string>
+       </property>
+       <property name="text">
+        <string>Default t-delta</string>
+       </property>
+      </widget>
+     </item>
+     <item row="5" column="1">
+      <widget class="QLineEdit" name="le_default_time_difference">
+       <property name="sizePolicy">
+        <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+         <horstretch>0</horstretch>
+         <verstretch>0</verstretch>
+        </sizepolicy>
+       </property>
+       <property name="minimumSize">
+        <size>
+         <width>120</width>
+         <height>0</height>
+        </size>
+       </property>
+       <property name="maximumSize">
+        <size>
+         <width>120</width>
+         <height>16777215</height>
+        </size>
+       </property>
+       <property name="font">
+        <font>
+         <family>Deledda Open</family>
+         <pointsize>12</pointsize>
+        </font>
+       </property>
+       <property name="styleSheet">
+        <string notr="true">QLineEdit {
+background-color: rgba(255, 255, 255,90);
+color: rgba(232, 234, 237, 255);
+border-radius: 8px;
+border: 2px solid ;
+}</string>
+       </property>
+       <property name="inputMethodHints">
+        <set>Qt::InputMethodHint::ImhFormattedNumbersOnly</set>
+       </property>
+       <property name="text">
+        <string>0.1</string>
+       </property>
+       <property name="maxLength">
+        <number>12</number>
+       </property>
+       <property name="alignment">
+        <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
+       </property>
+       <property name="placeholderText">
+        <string>0.1</string>
+       </property>
+      </widget>
+     </item>
     </layout>
-   </item>
-   <item>
-    <widget class="QLabel" name="label_settings_idk">
-     <property name="font">
-      <font>
-       <family>Deledda Open</family>
-       <pointsize>16</pointsize>
-      </font>
-     </property>
-     <property name="styleSheet">
-      <string notr="true">color: rgba(255, 255, 255,255);
-color-background: rgba(0, 0, 0, 0);</string>
-     </property>
-     <property name="text">
-      <string>More soon...</string>
-     </property>
-    </widget>
    </item>
    <item>
     <widget class="QLabel" name="label_settings_version">
@@ -595,14 +746,43 @@ color-background: rgba(0, 0, 0, 0);</string>
       </font>
      </property>
      <property name="styleSheet">
-      <string notr="true">background-color: rgba(0, 0, 0, 0);
-color: rgba(255, 255, 255,140);</string>
+      <string notr="true">color: rgba(195, 195, 195,255);
+background: rgba(0, 0, 0, 0);</string>
      </property>
      <property name="text">
       <string>MuMacros</string>
      </property>
      <property name="alignment">
       <set>Qt::AlignmentFlag::AlignCenter</set>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QPushButton" name="btn_check_updates">
+     <property name="font">
+      <font>
+       <family>Deledda Open</family>
+       <pointsize>16</pointsize>
+      </font>
+     </property>
+     <property name="styleSheet">
+      <string notr="true">QPushButton {
+background-color: rgba(255, 255, 255,90);
+border-radius: 8px;
+border: 2px solid rgba(232, 234, 237, 255);
+color: rgba(232, 234, 237, 255);
+}
+
+QPushButton:hover {
+background-color: rgba(255, 255, 212,100);
+}
+
+QPushButton:pressed {
+background-color: rgba(0, 255, 0,140);
+}</string>
+     </property>
+     <property name="text">
+      <string>Check new version</string>
      </property>
     </widget>
    </item>

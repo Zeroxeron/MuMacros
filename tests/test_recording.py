@@ -95,3 +95,17 @@ def test_record_with_action_returns_the_exact_inserted_event_for_live_updates():
         "data": {"x": 12, "y": 34},
     }
     assert recorder.snapshot() == [inserted]
+
+
+def test_clicks_only_sampling_records_button_clicks_and_keyboard_but_not_moves_or_scroll():
+    clock = FakeClock()
+    recorder = RecordingSession(clock)
+    recorder.start("clicks_only")
+    assert recorder.record_with_action("mouse_move", {"x": 1, "y": 2}) is None
+    assert recorder.record_with_action("scroll", {"x": 1, "y": 2, "delta": 1}) is None
+    recorder.record_with_action("mouse_down", {"x": 10, "y": 20, "button": "left"})
+    recorder.record_key_down("a")
+    actions = recorder.stop()
+    assert [action["type"] for action in actions] == [
+        "mouse_down", "key_down", "key_up", "mouse_up"
+    ]
